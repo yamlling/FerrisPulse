@@ -3,6 +3,8 @@
 // 2. 编码规范：所有文件严格保存为 UTF-8 带签名（BOM）格式，防止中文字符乱码。
 // 3. 架构规范：本文件属于 MainForm 的分部类 (partial class) 之一。修改时请保持职责清晰，任何新增方法或逻辑请同步维护 ARCHITECTURE.md。
 // 模块描述: MainForm 硬件通信调度、后台状态轮询、DPI实时监听、游戏全屏感知与界面状态同步
+//   [P4b] 游戏侦测周期 500ms（GameMonitorIntervalMs）、探测跑线程池（在途闸门防堆叠）、
+//         第 1 拍命中即预取 GameProfile 与目标档位（GameOptTicket），第 2 拍确认直接落盘。
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -37,6 +39,12 @@ namespace RazerBatteryTray
             RapooDeviceHelper.CloseRapooStream();
         }
 
+        /// <summary>
+        /// [P4] 普通桌面档轮询间隔（毫秒）。仅在非游戏、非脉冲爆发、未空闲时使用；
+        /// 游戏 / 变档脉冲仍维持 50ms，雷柏始终 200ms，休眠 2000ms，空闲 ≥30s 回落到 1000ms。
+        /// </summary>
+        public const int NormalDesktopDpiPollIntervalMs = 200;
+
         public static int CalculateAdaptiveDpiPollInterval(double idleSeconds, bool isSleeping, string brand)
         {
             return CalculateAdaptiveDpiPollInterval(idleSeconds, isSleeping, brand, false, 0);
@@ -59,7 +67,10 @@ namespace RazerBatteryTray
             {
                 return 200;
             }
-            return 50;
+            // [P4] 普通桌面档：非游戏、非脉冲爆发、未空闲时不再 20Hz 轮询。
+            // 变化检测最坏延迟一个档期（200ms）；检测到变化后 dpiMonitorBurstUntilTicks
+            // 立刻切回 50ms，OSD 手感不变，但常态 CPU/耗电下降一个数量级。
+            return NormalDesktopDpiPollIntervalMs;
         }
 
         public static bool EvaluateDpiCalibrationResult(int hwDpi, int hwStage, int recordedDpi, int recordedStage)
@@ -96,10 +107,21 @@ namespace RazerBatteryTray
         private void DpiMonitorWorker()
         {
             EnableMouseWakeDetector(true);
+            DateTime workerStartUtc = DateTime.UtcNow;
             while (isDpiMonitorRunning)
             {
                 try
                 {
+                    // 0. 启动缓冲期：等待首轮 DeviceManager 全量扫描完成，避免 T=0ms 与 QueryAllRazerDevices 抢同一把 HID 锁并撞击 EP0
+                    var devicesSnapshot = activeDevices;
+                    var selectedSnapshot = selectedDevice;
+                    if ((devicesSnapshot == null || devicesSnapshot.Count == 0) &&
+                        (DateTime.UtcNow - workerStartUtc).TotalMilliseconds < 3500)
+                    {
+                        dpiMonitorWakeEvent.WaitOne(300);
+                        continue;
+                    }
+
                     // 0. 前台正在下发或调整 DPI：主动避让静默，绝不与硬件总线抢锁，绝不读取瞬态旧报文导致 UI 闪回
                     long suppressUntil = System.Threading.Interlocked.Read(ref dpiMonitorSuppressUntilTicks);
                     if (DateTime.UtcNow.Ticks < suppressUntil)
@@ -117,19 +139,19 @@ namespace RazerBatteryTray
 
                     // 2. 收集当前支持极速硬件 DPI 监听的鼠标设备（通过统一 Capabilities 契约与 HardwareCommandBus 调度）
                     List<MouseBatteryInfo> monitorTargets = new List<MouseBatteryInfo>();
-                    if (selectedDevice != null && selectedDevice.Category == DeviceCategory.Mouse)
+                    if (selectedSnapshot != null && selectedSnapshot.Category == DeviceCategory.Mouse)
                     {
-                        HardwareDriverRegistry.EnsureCapabilitiesInitialized(selectedDevice);
-                        if (selectedDevice.Capabilities != null && selectedDevice.Capabilities.SupportsFastDpiMonitor)
+                        HardwareDriverRegistry.EnsureCapabilitiesInitialized(selectedSnapshot);
+                        if (selectedSnapshot.Capabilities != null && selectedSnapshot.Capabilities.SupportsFastDpiMonitor)
                         {
-                            monitorTargets.Add(selectedDevice);
+                            monitorTargets.Add(selectedSnapshot);
                         }
                     }
-                    if (activeDevices != null)
+                    if (devicesSnapshot != null)
                     {
-                        for (int i = 0; i < activeDevices.Count; i++)
+                        for (int i = 0; i < devicesSnapshot.Count; i++)
                         {
-                            var d = activeDevices[i];
+                            var d = devicesSnapshot[i];
                             if (d != null && d.Category == DeviceCategory.Mouse && d.IsConnected && !d.IsSleeping)
                             {
                                 HardwareDriverRegistry.EnsureCapabilitiesInitialized(d);
@@ -150,7 +172,7 @@ namespace RazerBatteryTray
                         }
                     }
 
-                    if (monitorTargets.Count == 0 && (selectedDevice == null || selectedDevice.Category == DeviceCategory.Mouse))
+                    if (monitorTargets.Count == 0 && (selectedSnapshot == null || selectedSnapshot.Category == DeviceCategory.Mouse))
                     {
                         monitorTargets.Add(null);
                     }
@@ -1038,6 +1060,12 @@ namespace RazerBatteryTray
             return isGame;
         }
 
+        public static bool ShouldCalibrateStartupPollingRate(int currentPollingRate, int targetDesktopPollingRate)
+        {
+            if (targetDesktopPollingRate <= 0) return false;
+            return currentPollingRate != targetDesktopPollingRate;
+        }
+
         private void PerformStartupDesktopCalibration(MouseBatteryInfo dev)
         {
             if (dev == null || dev.Category != DeviceCategory.Mouse || !IsDeviceSupportingAutoGameRate(dev)) return;
@@ -1122,9 +1150,9 @@ namespace RazerBatteryTray
                     }
 
                     // 2. 回报率安全对齐：
-                    // 若 autoGameRateEnabled 开启且 desktopPollingRate > 0，异步带重试下发 desktopPollingRate
-                    // 彻底解决 2.4G 接收器刚上电枚举、链路未建立或鼠标深睡导致单次写入失败的问题
-                    if (autoGameRateEnabled && desktopPollingRate > 0)
+                    // 若 autoGameRateEnabled 开启且硬件当前回报率与 desktopPollingRate 不一致，异步带重试下发 desktopPollingRate；
+                    // 若硬件已处于目标回报率则跳过写入，避免启动时无谓重置 8K 鼠标链路。
+                    if (autoGameRateEnabled && ShouldCalibrateStartupPollingRate(dev.PollingRate, desktopPollingRate))
                     {
                         int targetHz = desktopPollingRate;
                         ThreadPool.QueueUserWorkItem(_ => {
@@ -1207,39 +1235,199 @@ namespace RazerBatteryTray
         {
             if (gameMonitorTimer != null) return;
             gameMonitorTimer = new System.Windows.Forms.Timer();
-            gameMonitorTimer.Interval = 1000;
+            // [P4b] 500ms 一拍：进出游戏的判定门槛仍是"连续 2 拍"，故延迟由 1~2s 降到 0.5~1.0s
+            gameMonitorTimer.Interval = GameMonitorIntervalMs;
             gameMonitorTimer.Tick += (s, e) => {
-                if (!autoGameRateEnabled && !autoGameDpiEnabled) return;
-                var curDev = GetActiveMouseDevice();
-                if (curDev == null || !IsDeviceSupportingAutoGameRate(curDev)) return;
+                if (!autoGameRateEnabled && !autoGameDpiEnabled) { DiscardPendingGameOptTicket(); return; }
+                string probeDeviceId;
+                try
+                {
+                    var curDev = GetActiveMouseDevice();
+                    if (curDev == null || !IsDeviceSupportingAutoGameRate(curDev)) { DiscardPendingGameOptTicket(); return; }
+                    probeDeviceId = curDev.DeviceId;
+                }
+                catch { return; }
 
-                string procTitle;
-                bool isGame = DetectCurrentGameRunning(out procTitle);
+                // 在途闸门：上一次探测还没回来就不再发新的，绝不堆叠（探测本身是线程池任务）
+                if (System.Threading.Interlocked.CompareExchange(ref gameDetectInFlight, 1, 0) != 0) return;
+
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate(object state)
+                {
+                    bool isGame = false;
+                    GameOptTicket prefetched = null;
+                    try
+                    {
+                        string procTitle;
+                        isGame = DetectCurrentGameRunning(out procTitle);
+                        // 第 1 拍命中即预取：把 ~15ms 的 GameProfile 查表挪出确认路径（纯计算，不碰硬件）
+                        if (isGame && !isGamingActive) prefetched = PrepareGameOptimization();
+                    }
+                    catch { isGame = false; prefetched = null; }
+                    finally
+                    {
+                        System.Threading.Interlocked.Exchange(ref gameDetectInFlight, 0);
+                    }
+                    try
+                    {
+                        this.BeginInvoke(new Action(() => OnGameProbeCompleted(isGame, prefetched, probeDeviceId)));
+                    }
+                    catch { }
+                });
+            };
+            gameMonitorTimer.Start();
+        }
+
+        /// <summary>
+        /// [P4b] 进游戏预取票：第 1 拍命中就在后台线程算好"要写什么"，第 2 拍确认直接落盘。
+        /// 只承载纯计算产物，绝不持有已打开的硬件句柄（投机路径里绝不碰设备）。
+        /// </summary>
+        private sealed class GameOptTicket
+        {
+            public string DeviceId;
+            public bool ApplyRate;
+            public bool ApplyDpi;
+            public int TargetHz;
+            public int TargetDpi;
+            public int TargetDpiY;
+            public int TargetStage;
+            public GameProfile ActiveProfile;
+            public DateTime PreparedUtc;
+        }
+
+        /// <summary>
+        /// 计算进游戏需要下发的目标值（纯 CPU：无硬件写入、无 UI 更新、无配置写入）。
+        /// 供后台预取线程调用，也是 ApplyGameOptimizationWithPrefetch 的兜底计算口径。
+        /// </summary>
+        private GameOptTicket PrepareGameOptimization()
+        {
+            try
+            {
+                MouseBatteryInfo curDev = GetActiveMouseDevice();
+                if (curDev == null) return null;
+                bool applyRate = autoGameRateEnabled;
+                bool applyDpi = autoGameDpiEnabled;
+                if (!applyRate && !applyDpi) return null;
+                if (!IsDeviceSupportingAutoGameRate(curDev)) return null;
+
+                GameProfile activeProfile = GetActiveGameProfile();
+                int targetHz = (activeProfile != null && activeProfile.CustomPollingRate > 0)
+                    ? activeProfile.CustomPollingRate
+                    : gamePollingRate;
+
+                int stageCap = (dpiStageValues != null) ? dpiStageValues.Length : 0;
+                int targetStage = gameDpiStage;
+                if (activeProfile != null && activeProfile.CustomDpiStage >= 1 &&
+                    (stageCap <= 0 || activeProfile.CustomDpiStage <= stageCap))
+                {
+                    targetStage = activeProfile.CustomDpiStage;
+                }
+                if (targetStage < 1 || (stageCap > 0 && targetStage > stageCap)) targetStage = 1;
+
+                int targetDpi = (dpiStageValues != null && targetStage - 1 < dpiStageValues.Length)
+                    ? dpiStageValues[targetStage - 1]
+                    : ((curDev.Dpi > 0) ? curDev.Dpi : 0);
+                if (applyDpi && targetDpi <= 0) return null;
+
+                int targetDpiY = targetDpi;
+                if (curDev.DpiStagesY != null && curDev.DpiStagesY.Length >= targetStage)
+                {
+                    targetDpiY = curDev.DpiStagesY[targetStage - 1];
+                }
+
+                GameOptTicket ticket = new GameOptTicket();
+                ticket.DeviceId = curDev.DeviceId;
+                ticket.ApplyRate = applyRate;
+                ticket.ApplyDpi = applyDpi;
+                ticket.TargetHz = targetHz;
+                ticket.TargetDpi = targetDpi;
+                ticket.TargetDpiY = targetDpiY;
+                ticket.TargetStage = targetStage;
+                ticket.ActiveProfile = activeProfile;
+                ticket.PreparedUtc = DateTime.UtcNow;
+                return ticket;
+            }
+            catch { return null; }
+        }
+
+        private void StorePendingGameOptTicket(GameOptTicket ticket)
+        {
+            lock (pendingGameOptTicketLock) { pendingGameOptTicket = ticket; }
+        }
+
+        private void DiscardPendingGameOptTicket()
+        {
+            lock (pendingGameOptTicketLock) { pendingGameOptTicket = null; }
+        }
+
+        /// <summary>
+        /// 取出并作废预取票。设备换了 / 票过期 / 两个开关在两拍之间被改过，一律判无效（回退现场计算）。
+        /// </summary>
+        private GameOptTicket TakePendingGameOptTicket(MouseBatteryInfo curDev)
+        {
+            GameOptTicket ticket;
+            lock (pendingGameOptTicketLock)
+            {
+                ticket = pendingGameOptTicket;
+                pendingGameOptTicket = null;
+            }
+            if (ticket == null || curDev == null) return null;
+            if (!string.Equals(ticket.DeviceId, curDev.DeviceId, StringComparison.OrdinalIgnoreCase)) return null;
+            if (ticket.ApplyRate != autoGameRateEnabled || ticket.ApplyDpi != autoGameDpiEnabled) return null;
+            if ((DateTime.UtcNow - ticket.PreparedUtc).TotalMilliseconds > GameOptTicketMaxAgeMs) return null;
+            return ticket;
+        }
+
+        /// <summary>
+        /// 探测结果回到 UI 线程后推进状态机 —— 所有状态变更（含 isGamingActive 与拍数）仍然只在 UI 线程发生。
+        /// </summary>
+        private void OnGameProbeCompleted(bool isGame, GameOptTicket prefetched, string probeDeviceId)
+        {
+            try
+            {
+                MouseBatteryInfo curDev = GetActiveMouseDevice();
+                if (curDev == null || !IsDeviceSupportingAutoGameRate(curDev) ||
+                    !string.Equals(curDev.DeviceId, probeDeviceId, StringComparison.OrdinalIgnoreCase))
+                {
+                    // 探测期间设备被切走/拔掉：本次结果作废，计数归零重来
+                    inGameTickCount = 0;
+                    outOfGameTickCount = 0;
+                    DiscardPendingGameOptTicket();
+                    return;
+                }
+
                 if (isGame)
                 {
                     outOfGameTickCount = 0;
                     inGameTickCount++;
+                    if (prefetched != null) StorePendingGameOptTicket(prefetched);
                     if (inGameTickCount >= 2 && !isGamingActive)
                     {
-                        isGamingActive = true; if (autoGameRateEnabled && autoGameDpiEnabled) { ApplyGameOptimization(true); } else
-                        if (autoGameRateEnabled)
+                        isGamingActive = true;
+                        if (autoGameRateEnabled && autoGameDpiEnabled)
                         {
-                            ApplyGamePollingRate();
+                            ApplyGameOptimizationWithPrefetch(true, TakePendingGameOptTicket(curDev));
                         }
-                        else if (autoGameDpiEnabled)
+                        else
                         {
-                            ApplyGameDpiStage();
+                            DiscardPendingGameOptTicket();
+                            if (autoGameRateEnabled) ApplyGamePollingRate();
+                            else if (autoGameDpiEnabled) ApplyGameDpiStage();
                         }
                     }
                 }
                 else
                 {
                     inGameTickCount = 0;
+                    DiscardPendingGameOptTicket();
                     outOfGameTickCount++;
                     if (outOfGameTickCount >= 2 && isGamingActive)
                     {
-                        isGamingActive = false; if (autoGameRateEnabled && autoGameDpiEnabled) { ApplyGameOptimization(false); } else
-                        if (autoGameRateEnabled)
+                        isGamingActive = false;
+                        if (autoGameRateEnabled && autoGameDpiEnabled)
+                        {
+                            ApplyGameOptimizationWithPrefetch(false, null);
+                        }
+                        else if (autoGameRateEnabled)
                         {
                             RestoreDesktopPollingRate();
                         }
@@ -1249,8 +1437,8 @@ namespace RazerBatteryTray
                         }
                     }
                 }
-            };
-            gameMonitorTimer.Start();
+            }
+            catch { }
         }
 
         private void SyncMonitoredDpiState(int targetDpi, int targetStage, string deviceId = null)
@@ -1339,6 +1527,16 @@ namespace RazerBatteryTray
 
         private void ApplyGameOptimization(bool isEntering)
         {
+            // 兼容入口：启动校准等非预取路径照旧现场计算
+            ApplyGameOptimizationWithPrefetch(isEntering, null);
+        }
+
+        /// <summary>
+        /// [P4b] 带预取票的下发入口：prefetched 非空时直接采用第 1 拍算好的 GameProfile 与目标档位，
+        /// 省掉确认路径上约 15ms 的 GameProfile 查表；为空则完全按原口径现场计算。
+        /// </summary>
+        private void ApplyGameOptimizationWithPrefetch(bool isEntering, GameOptTicket prefetched)
+        {
             var curDev = GetActiveMouseDevice();
             if (curDev == null) return;
 
@@ -1352,8 +1550,14 @@ namespace RazerBatteryTray
             if (!applyRate && !applyDpi) return;
 
             string brand = curDev.Brand;
-            GameProfile activeProfile = isEntering ? GetActiveGameProfile() : null;
-            int targetHz = isEntering ? ((activeProfile != null && activeProfile.CustomPollingRate > 0) ? activeProfile.CustomPollingRate : gamePollingRate) : desktopPollingRate;
+            GameProfile activeProfile = isEntering
+                ? ((prefetched != null) ? prefetched.ActiveProfile : GetActiveGameProfile())
+                : null;
+            int targetHz = isEntering
+                ? ((prefetched != null)
+                    ? prefetched.TargetHz
+                    : ((activeProfile != null && activeProfile.CustomPollingRate > 0) ? activeProfile.CustomPollingRate : gamePollingRate))
+                : desktopPollingRate;
 
             int targetStage = 1;
             if (applyDpi)
@@ -1367,9 +1571,11 @@ namespace RazerBatteryTray
                         desktopDpiStage = (curDev.DpiStage > 0) ? curDev.DpiStage : 1;
                         SaveConfig();
                     }
-                    targetStage = (activeProfile != null && activeProfile.CustomDpiStage >= 1 && (stageCapGame <= 0 || activeProfile.CustomDpiStage <= stageCapGame))
-                        ? activeProfile.CustomDpiStage
-                        : gameDpiStage;
+                    targetStage = (prefetched != null)
+                        ? prefetched.TargetStage
+                        : ((activeProfile != null && activeProfile.CustomDpiStage >= 1 && (stageCapGame <= 0 || activeProfile.CustomDpiStage <= stageCapGame))
+                            ? activeProfile.CustomDpiStage
+                            : gameDpiStage);
                 }
                 else
                 {
@@ -1384,12 +1590,14 @@ namespace RazerBatteryTray
             int targetDpiY = 0;
             if (applyDpi)
             {
-                targetDpi = (dpiStageValues != null && targetStage - 1 < dpiStageValues.Length)
-                    ? dpiStageValues[targetStage - 1]
-                    : ((curDev.Dpi > 0) ? curDev.Dpi : 0);
+                targetDpi = (prefetched != null)
+                    ? prefetched.TargetDpi
+                    : ((dpiStageValues != null && targetStage - 1 < dpiStageValues.Length)
+                        ? dpiStageValues[targetStage - 1]
+                        : ((curDev.Dpi > 0) ? curDev.Dpi : 0));
                 if (targetDpi <= 0) return;
-                targetDpiY = targetDpi;
-                if (curDev.DpiStagesY != null && curDev.DpiStagesY.Length >= targetStage)
+                targetDpiY = (prefetched != null) ? prefetched.TargetDpiY : targetDpi;
+                if (prefetched == null && curDev.DpiStagesY != null && curDev.DpiStagesY.Length >= targetStage)
                 {
                     targetDpiY = curDev.DpiStagesY[targetStage - 1];
                 }
@@ -2159,43 +2367,99 @@ namespace RazerBatteryTray
 
         public bool PauseBackgroundRefresh { get; set; }
 
+        private int refreshBatteryInFlight = 0;
+        private int refreshBatteryPending = 0;
+        private int refreshBatteryPendingManualTip = 0;
+
+        /// <summary>
+        /// 刷新请求的三种收口结果。环形加载条与「打开即刷新」节流必须靠它区分：
+        /// Started / Coalesced 都保证后续会有一次数据落地（ApplyDeviceStatus），
+        /// 而 Suppressed 永远不会落地——两者混为一谈，加载环就会永转不停。
+        /// </summary>
+        internal enum RefreshOutcome
+        {
+            Suppressed = 0,
+            Started = 1,
+            Coalesced = 2
+        }
 
         private void RefreshBatteryStatus(bool showTipIfManual)
         {
-            if (PauseBackgroundRefresh) return;
+            StartRefreshCore(showTipIfManual);
+        }
+
+        internal RefreshOutcome StartRefreshCore(bool showTipIfManual)
+        {
+            if (PauseBackgroundRefresh) return RefreshOutcome.Suppressed;
+            if (System.Threading.Interlocked.CompareExchange(ref refreshBatteryInFlight, 1, 0) != 0)
+            {
+                if (showTipIfManual)
+                {
+                    System.Threading.Interlocked.Exchange(ref refreshBatteryPendingManualTip, 1);
+                }
+                System.Threading.Interlocked.Exchange(ref refreshBatteryPending, 1);
+                return RefreshOutcome.Coalesced;
+            }
+
             ThreadPool.QueueUserWorkItem(_ =>
             {
+                bool currentShowTip = showTipIfManual;
                 try
                 {
-                    var devices = DeviceManager.QueryAllDevices();
-                    try
+                    while (!PauseBackgroundRefresh && !this.IsDisposed)
                     {
-                        this.BeginInvoke(new Action(() =>
+                        try
                         {
-                            if (PauseBackgroundRefresh) return;
-                            ApplyDeviceStatus(devices, showTipIfManual);
-                        }));
+                            var devices = DeviceManager.QueryAllDevices();
+                            bool tip = currentShowTip;
+                            try
+                            {
+                                this.BeginInvoke(new Action(() =>
+                                {
+                                    if (PauseBackgroundRefresh) return;
+                                    ApplyDeviceStatus(devices, tip);
+                                }));
+                            }
+                            catch { }
+                        }
+                        catch (Exception ex)
+                        {
+                            try
+                            {
+                                this.BeginInvoke(new Action(() =>
+                                {
+                                    statusMenuItem.Text = "读取失败: " + ex.Message;
+                                    trayIcon.Text = "无线鼠标检测异常";
+                                    UpdateTrayIcon(-1, false, false);
+                                    // 读取异常是"永不落地"的路径之一：必须显式收口，否则加载环会转到守卫超时
+                                    AbortRefreshUiWait(false);
+                                }));
+                            }
+                            catch { }
+                        }
+
+                        if (System.Threading.Interlocked.Exchange(ref refreshBatteryPending, 0) == 1)
+                        {
+                            currentShowTip = (System.Threading.Interlocked.Exchange(ref refreshBatteryPendingManualTip, 0) == 1);
+                            continue;
+                        }
+                        break;
                     }
-                    catch { }
                 }
-                catch (Exception ex)
+                finally
                 {
-                    try
-                    {
-                        this.BeginInvoke(new Action(() =>
-                        {
-                            statusMenuItem.Text = "读取失败: " + ex.Message;
-                            trayIcon.Text = "无线鼠标检测异常";
-                            UpdateTrayIcon(-1, false, false);
-                        }));
-                    }
-                    catch { }
+                    System.Threading.Interlocked.Exchange(ref refreshBatteryInFlight, 0);
                 }
             });
+
+            return RefreshOutcome.Started;
         }
 
         private void ApplyDeviceStatus(List<MouseBatteryInfo> devices, bool showTipIfManual)
         {
+            // 数据落地即一次刷新收口：加载环在此停下（最短展示与淡出由控件内部处理）
+            MarkRefreshAppliedOnUi();
+
             activeDevices = devices;
 
             if (devices != null && devices.Count > 0)
@@ -2271,6 +2535,7 @@ namespace RazerBatteryTray
                 UpdateTrayIcon(primary.BatteryPercent, primary.IsCharging, primary.IsConnected, primary.IsSleeping, primary.TrayAccentColor);
                 UpdateStatusDisplay();
                 UpdateTrayDeviceMenuItems();
+                SyncMouseWakeCacheForCandidates();
                 isMouseSleeping = HasAnySleepingMouse();
                 EnableMouseWakeDetector(ShouldMonitorMouseWakeInput());
                 if (selectedDevice != null)
@@ -2623,9 +2888,18 @@ namespace RazerBatteryTray
         }
 
         private bool isSyncingPhysicalState = false;
+        // 物理态读取与全量扫描都会开 HID 端点：两条后台路径并发会撞设备 busy，
+        // 在 helper 侧被当成超时 → 凭空多出一张"离线"卡。故用一次性回调把二者串成链。
+        private Action afterPhysicalStateSync = null;
+        private readonly object afterPhysicalStateSyncLock = new object();
 
-        private void SyncAllDevicesPhysicalState()
+        private void SyncAllDevicesPhysicalState(Action afterSync)
         {
+            if (afterSync != null)
+            {
+                lock (afterPhysicalStateSyncLock) { afterPhysicalStateSync = afterSync; }
+            }
+
             if (isSyncingPhysicalState) return;
             isSyncingPhysicalState = true;
 
@@ -2651,8 +2925,25 @@ namespace RazerBatteryTray
                 finally
                 {
                     isSyncingPhysicalState = false;
+
+                    // 串行化的后半程：物理态读完之后才允许发起全量扫描
+                    Action next = null;
+                    lock (afterPhysicalStateSyncLock)
+                    {
+                        next = afterPhysicalStateSync;
+                        afterPhysicalStateSync = null;
+                    }
+                    if (next != null)
+                    {
+                        try { next(); } catch { }
+                    }
                 }
             });
+        }
+
+        private void SyncAllDevicesPhysicalState()
+        {
+            SyncAllDevicesPhysicalState(null);
         }
 
         private void UpdatePerformanceSection(MouseBatteryInfo info, Color brandAccent)
@@ -3633,6 +3924,7 @@ namespace RazerBatteryTray
 
             if (!info.IsConnected)
             {
+                SyncMouseWakeCacheForCandidates();
                 isMouseSleeping = HasAnySleepingMouse();
                 // 离线鼠标卡片或主托盘休眠鼠标仍保留原始输入监听：重开机或移动唤醒时可立即恢复状态
                 EnableMouseWakeDetector(info.Category == DeviceCategory.Mouse || ShouldMonitorMouseWakeInput());
@@ -3664,6 +3956,7 @@ namespace RazerBatteryTray
 
             if (info.Category == DeviceCategory.Keyboard)
             {
+                SyncMouseWakeCacheForCandidates();
                 isMouseSleeping = HasAnySleepingMouse();
                 EnableMouseWakeDetector(ShouldMonitorMouseWakeInput());
                 if (updateTimer != null) updateTimer.Interval = userSelectedInterval;
@@ -3679,7 +3972,6 @@ namespace RazerBatteryTray
                 // 休眠缓存不是当前遥测：保留数值与采样时间，停止充电动画。
                 if (info.IsSleeping)
                 {
-                    isMouseSleeping = true;
                     DpiScaleHelper.SetControlBaseFont(lblBatteryBig, "Microsoft YaHei UI", 34F, FontStyle.Bold, dpiScale, systemDpiScale);
                     lblBatteryBig.Text = info.BatteryPercent >= 0 ? info.BatteryPercent + "%" : "--";
                     lblBatteryBig.ForeColor = Color.FromArgb(220, 225, 235);

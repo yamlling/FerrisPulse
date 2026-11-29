@@ -196,7 +196,13 @@ namespace RazerBatteryTray
 
         private readonly Dictionary<IntPtr, bool> mouseDeviceWakeMatchCache = new Dictionary<IntPtr, bool>();
 
+        private readonly Dictionary<IntPtr, string> mouseDevicePathCache = new Dictionary<IntPtr, string>();
+
         private string mouseWakeCacheDeviceId = null;
+
+        private int mouseWakeCacheVersion = 0;
+
+        private int appliedMouseWakeCacheVersion = -1;
 
         private volatile bool isPassiveWakePollingQueued = false;
 
@@ -573,6 +579,18 @@ namespace RazerBatteryTray
         private int inGameTickCount = 0;
 
         private int outOfGameTickCount = 0;
+
+        // ===== [P4b 游戏侦测提速] =====
+        // 侦测周期从 1000ms 降到 500ms（GameMonitorIntervalMs），把"进/出游戏"的判定延迟砍半；
+        // 但单拍 DetectCurrentGameRunning 实测约 10ms（仅 2 个守护进程时），原先跑在 UI 线程，
+        // 500ms 周期会变成每 0.5s 卡一下，因此探测整体挪到线程池 + 在途闸门（绝不堆叠）。
+        // 同时引入"预取票"：第 1 拍命中就在后台线程把 GameProfile 与目标档位算好
+        // （GetActiveGameProfile 实测约 15ms），第 2 拍确认时直接落盘。
+        public const int GameMonitorIntervalMs = 500;
+        private const int GameOptTicketMaxAgeMs = 3000;
+        private int gameDetectInFlight = 0;
+        private GameOptTicket pendingGameOptTicket = null;
+        private readonly object pendingGameOptTicketLock = new object();
 
         private bool gameRateNotifyOsd = true;
 
@@ -1292,6 +1310,9 @@ namespace RazerBatteryTray
 
                 RestoreWindowPosition();
 
+                // [U2] 新版本已成功走到主循环：确认更新健康（清 pending 标记并删除 .old 退路）
+                UpdateManager.ConfirmUpdateHealthy();
+
             }
 
             finally
@@ -1515,7 +1536,10 @@ namespace RazerBatteryTray
 
                 this.Activate();
 
-                SyncAllDevicesPhysicalState();
+                // 需求：打开控制面板即刻刷新最新状态。
+                // 与 Nuphy 物理态读取串行（读硬件设置会开 HID 端点，与全量扫描并发会撞 busy），
+                // 读取结束后再由 RequestRefreshOnPanelOpen 回 UI 线程带节流发起刷新。
+                SyncAllDevicesPhysicalState(RequestRefreshOnPanelOpen);
 
             }
 
