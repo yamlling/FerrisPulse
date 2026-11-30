@@ -255,6 +255,61 @@ Invoke-TestCase "CompXFa09.ZeroStateAcceptedAndSleepDebounced" {
     $root = Get-FerrisPulseRoot
     $fa09Src = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\CompxFa09KeyboardHelper.cs"), [System.Text.Encoding]::UTF8)
     Assert-True (-not $fa09Src.Contains("info.IsConnected = false;")) "failure path must not mark receiver as disconnected"
-    Assert-True ($fa09Src.Contains("consecutiveMisses >= SleepMissThreshold")) "failure path must gate on consecutive misses"
+    Assert-True ($fa09Src.Contains("ResolvePresence(false, consecutiveMisses")) "failure path must gate presence on consecutive misses via ResolvePresence"
     Assert-True (-not [regex]::IsMatch($fa09Src, "DrainReports\(handle, ReportLength, [1-9]")) "no positive-report drain left on the 0xFA09 private endpoint"
 }
+Invoke-TestCase "CompXFa09.OfflineAfterSilenceThreshold" {
+    # 实测（2026-11-30）：键盘休眠与键盘断电在该公版接收器上表现完全一致 ——
+    # 0x05 与 0x4A 双通道都无应答、接收器 PnP 节点一个不少、写操作仍然成功。
+    # 因此只能用「静默持续多久」推断：短于阈值 = 休眠待机（可被按键唤醒），超过阈值 = 离线。
+    $tFamily = $asm.GetType("RazerBatteryTray.CompxFa09KeyboardHelper")
+    $bfNonPub = [System.Reflection.BindingFlags]"NonPublic,Static"
+    $resolve = $tFamily.GetMethod("ResolvePresence", $bfNonPub)
+    Assert-True ($null -ne $resolve) "ResolvePresence exists"
+
+    function Resolve-Case([bool]$ok, [int]$misses, [double]$silent, [int]$threshold) {
+        $a = [object[]]@($ok, $misses, $silent, $threshold, $false, $false)
+        $resolve.Invoke($null, $a) | Out-Null
+        return @($a[4], $a[5])
+    }
+
+    $r1 = Resolve-Case $true 0 0.0 120
+    Assert-True ($r1[0]) "ok -> connected"
+    Assert-True (-not $r1[1]) "ok -> awake"
+
+    $r2 = Resolve-Case $false 1 5.0 120
+    Assert-True ($r2[0]) "single miss -> still connected"
+    Assert-True (-not $r2[1]) "single miss -> not sleeping"
+
+    $r3 = Resolve-Case $false 2 30.0 120
+    Assert-True ($r3[0]) "two misses -> connected"
+    Assert-True ($r3[1]) "two misses -> sleeping standby"
+
+    $r4 = Resolve-Case $false 3 119.0 120
+    Assert-True ($r4[0]) "just under threshold -> connected"
+    Assert-True ($r4[1]) "just under threshold -> sleeping"
+
+    $r5 = Resolve-Case $false 3 120.0 120
+    Assert-True (-not $r5[0]) "threshold reached -> offline"
+    Assert-True (-not $r5[1]) "offline is distinct from sleeping"
+
+    $r6 = Resolve-Case $false 9 900.0 120
+    Assert-True (-not $r6[0]) "long silence -> offline"
+
+    # 档位契约：只接受 1/3/10 分钟，非法值回落默认 120 秒
+    $getSec = $tFamily.GetProperty("OfflineAfterSeconds", $bfPubStatic)
+    Assert-True ($null -ne $getSec) "OfflineAfterSeconds property exists"
+    $setSec = $tFamily.GetMethod("SetOfflineAfterSeconds", $bfPubStatic)
+    $setSec.Invoke($null, @([int]60))
+    Assert-Equal 60 ([int]$getSec.GetValue($null, $null)) "60 accepted"
+    $setSec.Invoke($null, @([int]120))
+    Assert-Equal 120 ([int]$getSec.GetValue($null, $null)) "120 (default) accepted"
+    $setSec.Invoke($null, @([int]180))
+    Assert-Equal 180 ([int]$getSec.GetValue($null, $null)) "180 accepted"
+    $setSec.Invoke($null, @([int]600))
+    Assert-Equal 600 ([int]$getSec.GetValue($null, $null)) "600 accepted"
+    $setSec.Invoke($null, @([int]777))
+    Assert-Equal 120 ([int]$getSec.GetValue($null, $null)) "illegal value falls back to 120"
+    $setSec.Invoke($null, @([int]120))
+}
+

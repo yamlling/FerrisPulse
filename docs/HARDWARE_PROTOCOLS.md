@@ -98,6 +98,12 @@
   - **严禁在该私有端点上做正数 `DrainReports` 预排**：`0x05`/`0x4A` 只在收到查询后应答，预排只会把本轮应答帧吃掉（历史 `DrainReports(handle, 20, 8)` 是间歇性丢帧的直接成因）。
 - **状态判定不得用「本轮无应答」直接置休眠**：`SleepMissThreshold = 2`，连续 2 次无合法 `0x4A` 帧才允许置 `IsSleeping`；单次丢帧只保留上次电量并如实标注。失败时**必须保持 `IsConnected = true`**——接收器物理在位，把 `IsConnected` 打成 false 会让「键盘休眠」与「接收器掉线」在 UI 上呈现为同一种离线卡片，用户只能看到「离线休眠且刷新无效」。
 - **子型号缓存优先**：`0x05` 子型号是静态固件事实，同一接收器实例取证过一次后直接复用，不再每轮多发一帧（多一帧就多一次被丢帧的机会）；子型号缓存必须绑定接收器实例路径，实例变化时必须重新取证。
+- **休眠与断电的区分（2026-11-30 双状态实测）**：键盘电源开关拨到关时，`0x05` 与 `0x4A` 双通道全部超时、写操作仍返回成功、接收器的 10 个 PnP 节点（含 `MI_00 HID Keyboard Device`）一个不少——与键盘自动休眠的表现**完全一致**，协议层没有可区分字段。因此「离线」只能用静默持续时间推断：
+  - 应答成功 → 在线清醒（`IsConnected=true, IsSleeping=false`）；
+  - 无应答且静默短于阈值 → 休眠待机（`IsConnected=true, IsSleeping=true`），保留缓存电量，可被按键唤醒；
+  - 无应答且静默达到阈值 → 离线（`IsConnected=false, IsSleeping=false`），UI 走 `!IsConnected` 的「设备已离线」分支。
+  - 阈值由托盘菜单「离线判定时长」设置，合法档位 `60 / 180 / 600` 秒，默认 `120` 秒，非法值回落默认；持久化值名 `CompxOfflineAfterSeconds`（键 `HKCU\Software\FerrisPulse`）。
+  - 判定规则集中在 `CompxFa09KeyboardHelper.ResolvePresence` 纯函数，任何改动必须同步 `tests/test_compx_fa09_identity.ps1` 的 `OfflineAfterSilenceThreshold` 用例。
 - **ATK F1 Ultimate 2.0 (`373B:11D9`, `8k dongle-L`)（贡献者 “好的很”）**：
   - 仅暴露 `UsagePage 0xFF02 / Usage 0x0002` 的 **17/17 字节 Interrupt 端点**（`FeatureReportByteLength == 0`）。
   - **严禁在 `WriteFile` 前执行 `DrainReports`**，否则会打断 8K 接收器与鼠标的无线握手状态机。

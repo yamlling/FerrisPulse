@@ -118,6 +118,15 @@ namespace RazerBatteryTray
         /// </summary>
         private const int SleepMissThreshold = 2;
 
+        /// <summary>离线判定默认时长（秒）：无应答短于该值判「休眠待机」，超过判「离线」。</summary>
+        public const int DefaultOfflineAfterSeconds = 120;
+        /// <summary>离线判定的三个合法档位：1 分钟 / 3 分钟 / 10 分钟。</summary>
+        public const int OfflineAfterShort = 60;
+        public const int OfflineAfterMedium = 180;
+        public const int OfflineAfterLong = 600;
+        /// <summary>UI 设置的持久化值名（与 MainForm.SetCompxOfflineAfterSeconds 共用）。</summary>
+        public const string OfflineAfterValueName = "CompxOfflineAfterSeconds";
+
         private static readonly object hidLock = new object();
 
         /// <summary>上一次真实下发 0x4A 的时刻。</summary>
@@ -126,6 +135,10 @@ namespace RazerBatteryTray
         private static int consecutiveMisses = 0;
         /// <summary>复用同一实例：UI 与托盘持有引用，避免每轮换对象造成状态跳动。</summary>
         private static MouseBatteryInfo cachedInfo = null;
+        /// <summary>当前生效的离线判定时长（秒）。</summary>
+        private static int offlineAfterSeconds = DefaultOfflineAfterSeconds;
+        /// <summary>上一次成功读到合法 0x4A 帧的时刻；用于区分「休眠可唤醒」与「断电离线」。</summary>
+        private static DateTime lastLinkSuccessUtc = DateTime.UtcNow;
 
         /// <summary>缓存的子型号；-1 表示从未成功取证。</summary>
         private static int cachedSubtype = -1;
@@ -138,6 +151,7 @@ namespace RazerBatteryTray
         static CompxFa09KeyboardHelper()
         {
             LoadCache();
+            LoadOfflineAfterSeconds();
         }
 
         /// <summary>
@@ -427,6 +441,7 @@ namespace RazerBatteryTray
                 if (ok)
                 {
                     consecutiveMisses = 0;
+                    lastLinkSuccessUtc = DateTime.UtcNow;
                     info.IsConnected = true;
                     info.IsSleeping = false;
                     info.IsCharging = false;
@@ -440,15 +455,30 @@ namespace RazerBatteryTray
                 {
                     consecutiveMisses++;
                     bool hasMemory = sameDevice && cachedBattery >= 0;
-                    // 接收器物理在位（上面已拿到活跃的私有端点），绝不能再把 IsConnected 打成 false：
-                    // 那会让「键盘休眠」与「接收器掉线」在 UI 上变成同一种离线卡片。
-                    info.IsConnected = true;
-                    info.IsSleeping = consecutiveMisses >= SleepMissThreshold;
+                    double silentSeconds = (DateTime.UtcNow - lastLinkSuccessUtc).TotalSeconds;
+                    bool connected;
+                    bool sleeping;
+                    ResolvePresence(false, consecutiveMisses, silentSeconds, offlineAfterSeconds, out connected, out sleeping);
+                    info.IsConnected = connected;
+                    info.IsSleeping = sleeping;
                     info.IsCharging = false;
                     info.BatteryPercent = hasMemory ? cachedBattery : -1;
                     info.ExactBatteryPercent = hasMemory ? cachedBattery : 0;
                     info.LastUpdated = hasMemory ? cachedLastUpdated : DateTime.Now;
-                    if (!info.IsSleeping)
+                    if (!connected)
+                    {
+                        // 静默超过阈值：休眠的键盘按任意键会立即恢复应答，断电的不会，
+                        // 软件侧只能靠持续时间推断，故此处明确判为「离线」。
+                        int silentMinutes = (int)Math.Round(silentSeconds / 60.0);
+                        info.CustomTooltip = hasMemory
+                            ? string.Format(CultureInfo.InvariantCulture,
+                                "{0} 接收器在线；已连续 {1} 分钟无 0x4A 应答，判定为离线（键盘电源可能已关闭），保留上次电量",
+                                info.DeviceName, silentMinutes)
+                            : string.Format(CultureInfo.InvariantCulture,
+                                "{0} 接收器在线；已连续 {1} 分钟无 0x4A 应答，判定为离线（键盘电源可能已关闭）",
+                                info.DeviceName, silentMinutes);
+                    }
+                    else if (!info.IsSleeping)
                     {
                         // 单次丢帧：不翻状态、不显示休眠，只如实标注本轮没读到。
                         info.CustomTooltip = hasMemory
@@ -482,6 +512,60 @@ namespace RazerBatteryTray
             return string.Format(CultureInfo.InvariantCulture,
                 "该 2.4G 接收器为 CompX 公版方案（0x3554:0xFA09），固件子型号 0x{0:X2} 可能为多品牌共用或尚未独立区分，故按中性型号显示，不猜测品牌。电量取自 0x4A 状态帧 [5]，可在设置中自定义真实名称。",
                 subtype);
+        }
+
+        /// <summary>当前生效的离线判定时长（秒）。</summary>
+        public static int OfflineAfterSeconds { get { return offlineAfterSeconds; } }
+
+        /// <summary>由 UI 下发离线判定时长；非法值回落到默认 120 秒。</summary>
+        public static void SetOfflineAfterSeconds(int seconds)
+        {
+            if (seconds != OfflineAfterShort && seconds != DefaultOfflineAfterSeconds &&
+                seconds != OfflineAfterMedium && seconds != OfflineAfterLong)
+            {
+                seconds = DefaultOfflineAfterSeconds;
+            }
+            offlineAfterSeconds = seconds;
+        }
+
+        /// <summary>
+        /// 在线 / 休眠 / 离线三态判定（纯函数，便于离线回放测试）。
+        /// 该公版固件在「键盘休眠」与「键盘断电」两种状态下表现完全一致：
+        /// 0x05 与 0x4A 双通道都无应答、接收器 PnP 节点一个不少、写操作仍然成功。
+        /// 因此软件侧只能靠「静默持续多久」推断：短于阈值 = 休眠待机（可被按键唤醒），
+        /// 超过阈值 = 离线（键盘电源已关闭）。判定规则集中在此，便于单点维护。
+        /// </summary>
+        internal static void ResolvePresence(bool ok, int misses, double silentSeconds, int thresholdSeconds, out bool connected, out bool sleeping)
+        {
+            if (ok)
+            {
+                connected = true;
+                sleeping = false;
+                return;
+            }
+            if (silentSeconds >= thresholdSeconds)
+            {
+                connected = false;
+                sleeping = false;
+                return;
+            }
+            connected = true;
+            sleeping = misses >= SleepMissThreshold;
+        }
+
+        private static void LoadOfflineAfterSeconds()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\FerrisPulse", false))
+                {
+                    if (key == null) return;
+                    object raw = key.GetValue(OfflineAfterValueName);
+                    if (raw == null) return;
+                    SetOfflineAfterSeconds(Convert.ToInt32(raw, CultureInfo.InvariantCulture));
+                }
+            }
+            catch { }
         }
 
         private static void LoadCache()

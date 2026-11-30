@@ -21,11 +21,41 @@ namespace RazerBatteryTray
     public partial class MainForm : Form
     {
         private ToolStripMenuItem lightingMenu;
+        private ToolStripMenuItem offlineAfterMenu;
+        private ToolStripMenuItem offlineAfter1mItem;
+        private ToolStripMenuItem offlineAfter2mItem;
+        private ToolStripMenuItem offlineAfter3mItem;
+        private ToolStripMenuItem offlineAfter10mItem;
         private int lastTrayClickTick = 0;
         private int lastTrayDoubleClickTick = 0;
         private Font trayDeviceItemFont;
         private HashSet<ToolStripDropDown> configuredSubMenuDropDowns;
         private bool pendingTrayMenuRefresh = false;
+
+        /// <summary>
+        /// 下发 CompX 公版键盘的「离线判定时长」：休眠与断电在协议层不可区分，
+        /// 只能用静默持续时间推断，故阈值做成用户可选档位并持久化到配置键。
+        /// </summary>
+        private void SetCompxOfflineAfterSeconds(int seconds, bool persist)
+        {
+            CompxFa09KeyboardHelper.SetOfflineAfterSeconds(seconds);
+            int applied = CompxFa09KeyboardHelper.OfflineAfterSeconds;
+            if (offlineAfter1mItem != null) offlineAfter1mItem.Checked = (applied == CompxFa09KeyboardHelper.OfflineAfterShort);
+            if (offlineAfter2mItem != null) offlineAfter2mItem.Checked = (applied == CompxFa09KeyboardHelper.DefaultOfflineAfterSeconds);
+            if (offlineAfter3mItem != null) offlineAfter3mItem.Checked = (applied == CompxFa09KeyboardHelper.OfflineAfterMedium);
+            if (offlineAfter10mItem != null) offlineAfter10mItem.Checked = (applied == CompxFa09KeyboardHelper.OfflineAfterLong);
+
+            if (!persist) return;
+            if (IsConfigSaveDisabledForTesting()) return;
+            try
+            {
+                using (var key = Registry.CurrentUser.CreateSubKey(ConfigRegistryKey))
+                {
+                    if (key != null) key.SetValue(CompxFa09KeyboardHelper.OfflineAfterValueName, applied);
+                }
+            }
+            catch { }
+        }
 
         private void ConfigureSubMenuDropDown(ToolStripDropDown dropDown)
         {
@@ -465,6 +495,19 @@ namespace RazerBatteryTray
             });
             intervalMenu.DropDownItems.AddRange(new ToolStripItem[] { int30sMenuItem, int1mMenuItem, int5mMenuItem });
             contextMenu.Items.Add(intervalMenu);
+
+            // Submenu: 离线判定时长
+            // 该公版接收器在「键盘休眠」与「键盘断电」下表现完全一致（0x05/0x4A 双通道无应答、
+            // PnP 节点齐全、写操作成功），软件只能用静默持续时间推断，故把阈值开放给用户。
+            offlineAfterMenu = new ToolStripMenuItem("离线判定时长");
+            ConfigureSubMenuDropDown(offlineAfterMenu.DropDown);
+            offlineAfter1mItem = new ToolStripMenuItem("静默 1 分钟判离线", null, (s, e) => SetCompxOfflineAfterSeconds(CompxFa09KeyboardHelper.OfflineAfterShort, true));
+            offlineAfter2mItem = new ToolStripMenuItem("静默 2 分钟判离线（默认）", null, (s, e) => SetCompxOfflineAfterSeconds(CompxFa09KeyboardHelper.DefaultOfflineAfterSeconds, true));
+            offlineAfter3mItem = new ToolStripMenuItem("静默 3 分钟判离线", null, (s, e) => SetCompxOfflineAfterSeconds(CompxFa09KeyboardHelper.OfflineAfterMedium, true));
+            offlineAfter10mItem = new ToolStripMenuItem("静默 10 分钟判离线", null, (s, e) => SetCompxOfflineAfterSeconds(CompxFa09KeyboardHelper.OfflineAfterLong, true));
+            offlineAfterMenu.DropDownItems.AddRange(new ToolStripItem[] { offlineAfter1mItem, offlineAfter2mItem, offlineAfter3mItem, offlineAfter10mItem });
+            contextMenu.Items.Add(offlineAfterMenu);
+            SetCompxOfflineAfterSeconds(CompxFa09KeyboardHelper.OfflineAfterSeconds, false);
 
             var styleMenu = new ToolStripMenuItem("托盘图标样式");
             ConfigureSubMenuDropDown(styleMenu.DropDown);

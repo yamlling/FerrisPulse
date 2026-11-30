@@ -23,6 +23,12 @@
   - `0x05` 子型号改为实例级缓存优先，不再每轮多发一帧；
   - 复用同一 `MouseBatteryInfo` 实例，托盘与主面板引用不再逐轮换对象。
 - **协议补充**：`0x4A` 回包 `[6]` 的 `0x00` 与 `0x01` 同为电池供电（历史实现只认 `0x01/0x10`，直接导致合法帧被丢弃），详见 `docs/HARDWARE_PROTOCOLS.md` 1.5.1。
+### 🔌 休眠与离线的区分（键盘电源开关关闭后应显示离线）
+
+- **实测结论**：键盘电源开关拨到关时，`0x05` 与 `0x4A` 双通道全部超时、写操作仍成功、接收器 10 个 PnP 节点一个不少——与自动休眠完全一致，协议层不可区分。
+- **三态判定**：新增 `CompxFa09KeyboardHelper.ResolvePresence` 纯函数与 `lastLinkSuccessUtc` 静默计时。应答成功 = 在线；短时无应答 = 休眠待机；静默达到阈值 = 离线（`IsConnected=false`，UI 显示「设备已离线」）。
+- **可调阈值**：托盘菜单新增「离线判定时长」，档位 1 / 3 / 10 分钟（默认 2 分钟），持久化到 `HKCU\Software\FerrisPulse\CompxOfflineAfterSeconds`。
+- **回归测试**：新增 `CompXFa09.OfflineAfterSilenceThreshold`，覆盖在线 / 单次丢帧 / 休眠待机 / 阈值边界 / 长时间静默五态与档位合法性回落。
 - **回归测试**：新增 `CompXFa09.ZeroStateAcceptedAndSleepDebounced`（`tests/test_compx_fa09_identity.ps1`），覆盖 `0x00` 状态位接受、未定义状态位拒绝、防抖常量契约与「失败不得置断连」的源码契约。
 
 ## 🚀 [v2.4.2] - 2026-11-27 (8K 高刷鼠标卡死根治、雷蛇 8K 接收器与公版固件冲突修复)
