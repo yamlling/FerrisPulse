@@ -2,7 +2,7 @@
 // 模块名称: DpiOsdForm.cs
 // 所属区域: UI/Forms (业务对话框层)
 // 核心职责:
-//   现代化屏幕悬浮 OSD 指示器，具备完全不抢占游戏前台焦点（WS_EX_NOACTIVATE | WS_EX_TOPMOST）、DPI/XY轴独立灵敏度与回报率变动实时屏幕居中或角落弹窗提示、支持雷蛇/雷柏/瓦尔基里品牌适配、支持居中胶囊、能量阶梯、微型指示段三套风格。
+//   现代化屏幕悬浮 OSD 指示器，具备完全不抢占游戏前台焦点（WS_EX_NOACTIVATE | WS_EX_TOPMOST）、DPI/XY轴独立灵敏度与回报率变动实时屏幕右上角弹窗提示（三套样式仅尺寸与绘制不同，锚点统一由 PlaceAndShow 落到工作区右上角）、支持雷蛇/雷柏/瓦尔基里品牌适配、支持居中胶囊、能量阶梯、微型指示段三套风格。
 // 依赖关系: Theme.ModernThemeHelper, Controls.RoundedCard
 //
 // ⚠️ AI 维护准则 (AI MAINTENANCE DIRECTIVE - DO NOT REMOVE) ⚠️:
@@ -179,6 +179,35 @@ namespace RazerBatteryTray
             catch { }
         }
 
+        /// <summary>
+        /// 按统一锚点（鼠标所在屏工作区右上角）摆放并点亮 OSD。
+        /// 三种提示形态只决定尺寸与绘制内容，定位一律走这里，避免多处复制后漂移。
+        /// 顺序契约：Size → UpdateOsdRegion → SetWindowPos → Invalidate → Start。
+        /// </summary>
+        private void PlaceAndShow(int w, int h)
+        {
+            this.Size = new Size(w, h);
+            UpdateOsdRegion(w, h);
+
+            Screen targetScreen = Screen.FromPoint(Cursor.Position);
+            if (targetScreen == null) targetScreen = Screen.PrimaryScreen;
+            Rectangle wa = targetScreen.WorkingArea;
+
+            int marginX = (int)(70 * dpiScale);
+            int marginY = (int)(70 * dpiScale);
+
+            // 右上角锚定：水平贴右边缘，垂直贴工作区顶边
+            int targetX = wa.Right - w - marginX;
+            int targetY = wa.Top + marginY;
+
+            // 必须继续走 SetWindowPos：SWP_NOACTIVATE 保证不抢全屏游戏前台焦点
+            SetWindowPos(this.Handle, HWND_TOPMOST, targetX, targetY, w, h,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOSENDCHANGING);
+
+            this.Invalidate();
+            displayTimer.Start();
+        }
+
         public void ShowDpi(int dpi, int stage, int count, string brand = "Razer")
         {
             ShowDpi(dpi, dpi, stage, count, brand);
@@ -230,23 +259,7 @@ namespace RazerBatteryTray
             int scaledW = (int)(targetW * dpiScale);
             int scaledH = (int)(targetH * dpiScale);
 
-            this.Size = new Size(scaledW, scaledH);
-            UpdateOsdRegion(scaledW, scaledH);
-
-            Screen targetScreen = Screen.FromPoint(Cursor.Position);
-            if (targetScreen == null) targetScreen = Screen.PrimaryScreen;
-            Rectangle wa = targetScreen.WorkingArea;
-            int margin = (int)(24 * dpiScale);
-
-            int targetX = wa.Right - scaledW - margin;
-            int targetY = wa.Bottom - scaledH - margin;
-
-            // Pure Win32 display without activation or Z-order change that could minimize full-screen games
-            SetWindowPos(this.Handle, HWND_TOPMOST, targetX, targetY, scaledW, scaledH,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOSENDCHANGING);
-
-            this.Invalidate();
-            displayTimer.Start();
+            PlaceAndShow(scaledW, scaledH);
         }
 
         public void ShowRate(int hz, string modeTitle, string brand = "Razer")
@@ -270,23 +283,7 @@ namespace RazerBatteryTray
             int scaledW = (int)(targetW * dpiScale);
             int scaledH = (int)(targetH * dpiScale);
 
-            this.Size = new Size(scaledW, scaledH);
-            UpdateOsdRegion(scaledW, scaledH);
-
-            Screen targetScreen = Screen.FromPoint(Cursor.Position);
-            if (targetScreen == null) targetScreen = Screen.PrimaryScreen;
-            Rectangle wa = targetScreen.WorkingArea;
-            int margin = (int)(24 * dpiScale);
-
-            int targetX = wa.Right - scaledW - margin;
-            int targetY = wa.Bottom - scaledH - margin;
-
-            // Pure Win32 display without activation or Z-order change that could minimize full-screen games
-            SetWindowPos(this.Handle, HWND_TOPMOST, targetX, targetY, scaledW, scaledH,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOSENDCHANGING);
-
-            this.Invalidate();
-            displayTimer.Start();
+            PlaceAndShow(scaledW, scaledH);
         }
 
         public void ShowGameOptimization(bool isEnteringGame, bool showDpi, int dpiX, int dpiY, int stage, int stageCount, bool showRate, int hz, string brand = "Razer")
@@ -313,22 +310,7 @@ namespace RazerBatteryTray
                 int scaledW = (int)(targetW * dpiScale);
                 int scaledH = (int)(targetH * dpiScale);
 
-                this.Size = new Size(scaledW, scaledH);
-                UpdateOsdRegion(scaledW, scaledH);
-
-                Screen targetScreen = Screen.FromPoint(Cursor.Position);
-                if (targetScreen == null) targetScreen = Screen.PrimaryScreen;
-                Rectangle wa = targetScreen.WorkingArea;
-                int margin = (int)(24 * dpiScale);
-
-                int targetX = wa.Right - scaledW - margin;
-                int targetY = wa.Bottom - scaledH - margin;
-
-                SetWindowPos(this.Handle, HWND_TOPMOST, targetX, targetY, scaledW, scaledH,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOSENDCHANGING);
-
-                this.Invalidate();
-                displayTimer.Start();
+                PlaceAndShow(scaledW, scaledH);
             }
             else if (showDpi)
             {
