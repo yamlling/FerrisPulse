@@ -91,6 +91,13 @@
 - **命名空间与卡片去重**：同一台接收器可能被记成 `LEOBOG:3554:FA09`（原生判定）/ `CompX:3554:FA09`（通用扫描或用户手动添加）/ `HID:3554:FA09`（旧通用记录）。`DeviceManager.GetDeviceIdVariants` 的前缀表必须包含 `CompX` 与 `LEOBOG`，否则同一把键盘在主界面裂成两张卡。
 - **隐藏标记迁移**：用户隐藏过历史上那张错标卡片时，`HideOrDeleteDevice` 会把全部命名空间变体写成隐藏标记；身份修正后必须用 `DeviceManager.IsHiddenExplicitly` 的**精确键**判定该家族卡片，避免新卡片被旧错标卡片的标记连带隐藏（用户重新隐藏时写入的正是精确键，语义不受影响）。
 - **驱动隔离**：`CompxFa09KeyboardDriver` 只看 `DriverId`/`VID:PID`+品牌，禁止按品牌名 `CompX` 泛化——`CompX:05AC:024F` 是另一套公版键盘（`CompxWirelessKeyboardHelper`，33 字节 `0xFF60/0x61`）。同时 `HardwareDriverRegistry.RequiresStrictIdentity` 必须把 `BuiltIn:KzziKeyboard` 与 `BuiltIn:CompxFa09Keyboard` 纳入严格身份校验，否则两者的 `MatchesVidPid(3554, FA09)` 会互相吞卡片。
+- **状态位 `[6]` 的完整取值（2026-11-30 实机取证）**：`0x10` = USB 供电/充电位，`0x01` = 电池供电，**`0x00` = 电池供电且无附加状态（合法）**。历史实现只认 `0x01/0x10`，会把 `0x00` 判成解析失败并倒推成「休眠」；现三值均接受，仅 `0x10` 置充电语义。
+- **单次应答 ≠ 可随意连发（实机 26 次探测结论）**：同一接收器在一轮扫描里会被 `CompxFa09KeyboardDriver` 与 `MchoseDeviceHelper.AppendG75Device` 两次调进 `QueryDevice`，公版固件对紧密连发的 `0x4A` 会静默丢帧（实测连发后出现 10/26 次超时，静默 1.2 秒后恢复全绿）。因此必须遵守：
+  - `RepeatGuardMs = 300`：同轮重复调用直接复用上一次结果，绝不二次下发；
+  - `HealthyThrottleMs = 1200`：健康态软节流；失败态不受此闸门约束，保证用户点「立即刷新」能真实重发；
+  - **严禁在该私有端点上做正数 `DrainReports` 预排**：`0x05`/`0x4A` 只在收到查询后应答，预排只会把本轮应答帧吃掉（历史 `DrainReports(handle, 20, 8)` 是间歇性丢帧的直接成因）。
+- **状态判定不得用「本轮无应答」直接置休眠**：`SleepMissThreshold = 2`，连续 2 次无合法 `0x4A` 帧才允许置 `IsSleeping`；单次丢帧只保留上次电量并如实标注。失败时**必须保持 `IsConnected = true`**——接收器物理在位，把 `IsConnected` 打成 false 会让「键盘休眠」与「接收器掉线」在 UI 上呈现为同一种离线卡片，用户只能看到「离线休眠且刷新无效」。
+- **子型号缓存优先**：`0x05` 子型号是静态固件事实，同一接收器实例取证过一次后直接复用，不再每轮多发一帧（多一帧就多一次被丢帧的机会）；子型号缓存必须绑定接收器实例路径，实例变化时必须重新取证。
 - **ATK F1 Ultimate 2.0 (`373B:11D9`, `8k dongle-L`)（贡献者 “好的很”）**：
   - 仅暴露 `UsagePage 0xFF02 / Usage 0x0002` 的 **17/17 字节 Interrupt 端点**（`FeatureReportByteLength == 0`）。
   - **严禁在 `WriteFile` 前执行 `DrainReports`**，否则会打断 8K 接收器与鼠标的无线握手状态机。

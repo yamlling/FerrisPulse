@@ -219,3 +219,42 @@ Invoke-TestCase "CompXFa09.VgnEndpointStrictIsolationAndExternalOwnership" {
     $fa09Src = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\CompxFa09KeyboardHelper.cs"), [System.Text.Encoding]::UTF8)
     Assert-True ($fa09Src.Contains("IsExternallyOwnedPath")) "CompxFa09KeyboardHelper respects external driver path ownership"
 }
+Invoke-TestCase "CompXFa09.ZeroStateAcceptedAndSleepDebounced" {
+    # 回归 BUG（2026-11-30 实机取证）：Hi98 Pro 在「电池供电 + 无附加状态」时回 state=0x00，
+    # 历史实现只认 0x01/0x10 → 解析失败 → 倒推成休眠；且单次丢帧即置休眠、并把 IsConnected 打成 false，
+    # 表现为键盘明明在用却显示离线休眠、点立即刷新也无效。
+    $tFamily = $asm.GetType("RazerBatteryTray.CompxFa09KeyboardHelper")
+    $parse = $tFamily.GetMethod("TryParseBatteryResponse", $bfPubStatic)
+
+    # 本机实测帧型（13 4A 01 00 02 5B 01 ... BC），把状态位改成 0x00 并重算校验和 -> 0xBB
+    [byte[]]$zero = Parse-HexBytes "13 4A 01 00 02 5B 00 00 00 00 00 00 00 00 00 00 00 00 00 BB"
+    $argsZero = [object[]]@($zero.PSObject.BaseObject, 20, 0, $false)
+    Assert-True ([bool]$parse.Invoke($null, $argsZero)) "state 0x00 accepted"
+    Assert-Equal 91 ([int]$argsZero[2]) "state 0x00 battery 91%"
+    Assert-True (-not [bool]$argsZero[3]) "state 0x00 means battery powered, not charging"
+
+    # 未定义状态位必须继续拒绝，不能靠放宽校验把脏帧放进来
+    [byte[]]$odd = Parse-HexBytes "13 4A 01 00 02 5B 11 00 00 00 00 00 00 00 00 00 00 00 00 CC"
+    $argsOdd = [object[]]@($odd.PSObject.BaseObject, 20, 0, $false)
+    Assert-True (-not [bool]$parse.Invoke($null, $argsOdd)) "undefined state 0x11 still rejected"
+
+    # 防抖常量契约：连续 2 次未应答才置休眠，单次丢帧不得翻状态
+    $bfLiteral = [System.Reflection.BindingFlags]"NonPublic,Static"
+    $threshold = $tFamily.GetField("SleepMissThreshold", $bfLiteral)
+    Assert-True ($null -ne $threshold) "SleepMissThreshold const exists"
+    Assert-Equal 2 ([int]$threshold.GetRawConstantValue()) "sleep requires 2 consecutive misses"
+
+    $guardField = $tFamily.GetField("RepeatGuardMs", $bfLiteral)
+    Assert-True ($null -ne $guardField) "RepeatGuardMs const exists"
+    Assert-True ([int]$guardField.GetRawConstantValue() -gt 0) "repeat guard window is positive"
+
+    $missField = $tFamily.GetField("consecutiveMisses", $bfLiteral)
+    Assert-True ($null -ne $missField) "consecutiveMisses counter exists"
+
+    # 源码契约：失败分支不得再把接收器判成断连，且禁止正数预排（会吃掉本轮应答）
+    $root = Get-FerrisPulseRoot
+    $fa09Src = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\CompxFa09KeyboardHelper.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True (-not $fa09Src.Contains("info.IsConnected = false;")) "failure path must not mark receiver as disconnected"
+    Assert-True ($fa09Src.Contains("consecutiveMisses >= SleepMissThreshold")) "failure path must gate on consecutive misses"
+    Assert-True (-not [regex]::IsMatch($fa09Src, "DrainReports\(handle, ReportLength, [1-9]")) "no positive-report drain left on the 0xFA09 private endpoint"
+}

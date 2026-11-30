@@ -27,6 +27,13 @@
 //   【离线记忆与缓存隔离】
 //   键盘休眠时接收器可能不再转发电量帧，此时用缓存兜底；但缓存必须绑定**接收器实例路径**，
 //   否则把 A 键盘的记忆电量/型号套到同 PID 的 B 键盘上，等于制造第二次误标。
+//
+//   【单发与防抖（2026-11-30 实机取证）】
+//   同一接收器在一轮扫描里会被 CompxFa09KeyboardDriver 与 MchoseDeviceHelper.AppendG75Device
+//   两次调进 QueryDevice；公版固件对紧密连发的 0x4A 会静默丢帧，历史实现对单次无应答
+//   直接置 IsSleeping=true 并把 IsConnected 打成 false，表现为「键盘明明在用却显示离线休眠、
+//   点立即刷新也无效」。现改为：300ms 重复闸门 + 健康态 1.2s 软节流 + 连续 2 次未应答才置休眠
+//   + 失败保持 IsConnected=true + 禁 DrainReports 预排 + 0x00 状态位视同电池供电。
 // 依赖关系: HidTransport.cs, MouseBatteryInfo.cs, HardwareDriverBase.cs, Microsoft.Win32
 //
 // ⚠️ AI 维护准则 (AI MAINTENANCE DIRECTIVE - DO NOT REMOVE) ⚠️:
@@ -91,7 +98,34 @@ namespace RazerBatteryTray
         private const int ReadTimeoutMs = 320;
         private const int WriteTimeoutMs = 650;
 
+        /// <summary>
+        /// 同轮重复调用的硬闸门（毫秒）：同一轮扫描里 CompxFa09KeyboardDriver 与
+        /// MchoseDeviceHelper.AppendG75Device 都会命中本方法，公版固件对紧密连发的 0x4A
+        /// 会静默丢帧，故该窗口内的第二次调用直接复用上一次结果，绝不二次下发。
+        /// </summary>
+        private const int RepeatGuardMs = 300;
+
+        /// <summary>
+        /// 健康态软节流（毫秒）：上一次成功读到电量时，该窗口内的重复调用复用缓存，
+        /// 避免定时器 / 托盘重建 / 页签切换造成的密集轮询。失败态不受此闸门约束，
+        /// 保证用户点「立即刷新」能真实重发，而不是回放一次失败快照。
+        /// </summary>
+        private const int HealthyThrottleMs = 1200;
+
+        /// <summary>
+        /// 连续未应答次数达到该值才允许置休眠：单次丢帧只保留上次状态，
+        /// 杜绝「一次读不到就翻成休眠待机」的误报。
+        /// </summary>
+        private const int SleepMissThreshold = 2;
+
         private static readonly object hidLock = new object();
+
+        /// <summary>上一次真实下发 0x4A 的时刻。</summary>
+        private static DateTime lastLiveQueryUtc = DateTime.MinValue;
+        /// <summary>连续未应答次数；读到合法 0x4A 帧即清零。</summary>
+        private static int consecutiveMisses = 0;
+        /// <summary>复用同一实例：UI 与托盘持有引用，避免每轮换对象造成状态跳动。</summary>
+        private static MouseBatteryInfo cachedInfo = null;
 
         /// <summary>缓存的子型号；-1 表示从未成功取证。</summary>
         private static int cachedSubtype = -1;
@@ -176,7 +210,8 @@ namespace RazerBatteryTray
             if (!HidTransport.IsValidHandle(handle)) return false;
             try
             {
-                HidTransport.DrainReports(handle, ReportLength, 6);
+                // 该私有端点上不存在需要预排的陈旧帧：0x05 只在收到查询后应答，
+                // 预排只会把刚到达的应答吃掉（历史 6 帧排空是本机型间歇性丢帧的成因之一）。
                 byte[] tx = BuildStatusQuery();
                 if (!HidTransport.WriteReport(handle, tx, ReportLength, ReadTimeoutMs)) return false;
 
@@ -249,7 +284,10 @@ namespace RazerBatteryTray
             int battery = report[5];
             byte state = report[6];
             if (battery < 0 || battery > 100) return false;
-            if (state != 0x01 && state != 0x10) return false;
+            // 实测：公版固件在「电池供电且无附加状态」时回 0x00，历史实现只认 0x01/0x10，
+            // 会把这一类合法回包判成解析失败并倒推成「休眠」。0x00 与 0x01 语义等价（电池供电），
+            // 只有 0x10 才代表 USB 供电 / 充电位。
+            if (state != 0x00 && state != 0x01 && state != 0x10) return false;
 
             batteryPercent = battery;
             isCharging = state == 0x10;
@@ -266,7 +304,7 @@ namespace RazerBatteryTray
             if (!HidTransport.IsValidHandle(handle)) return false;
             try
             {
-                HidTransport.DrainReports(handle, ReportLength, 8);
+                // 同上：禁预排，避免把本轮应答帧当作陈旧帧吃掉。
                 byte[] query = BuildBatteryQueryFrame();
                 if (!HidTransport.WriteReport(handle, query, query.Length, WriteTimeoutMs)) return false;
 
@@ -301,6 +339,17 @@ namespace RazerBatteryTray
         {
             lock (hidLock)
             {
+                DateTime nowUtc = DateTime.UtcNow;
+                if (cachedInfo != null)
+                {
+                    double sinceMs = (nowUtc - lastLiveQueryUtc).TotalMilliseconds;
+                    bool lastHealthy = cachedInfo.IsConnected && !cachedInfo.IsSleeping && cachedInfo.BatteryPercent >= 0;
+                    if (sinceMs < RepeatGuardMs || (lastHealthy && sinceMs < HealthyThrottleMs))
+                    {
+                        return cachedInfo;
+                    }
+                }
+
                 List<HidDeviceDescriptor> descriptors = HidTransport.Enumerate(VendorId, ProductId);
                 HidDeviceDescriptor selected = null;
                 for (int i = 0; i < descriptors.Count; i++)
@@ -312,31 +361,46 @@ namespace RazerBatteryTray
                         break;
                     }
                 }
-                if (selected == null) return null;
-
-                byte subtype = 0;
-                bool subtypeKnown = TryReadSubtype(selected, out subtype);
-                CompxFa09Model model = ClassifySubtype(subtype, subtypeKnown);
-
-                // KZZI K75：交给 KzziDeviceHelper，避免出现两张同物理设备的卡片。
-                if (model == CompxFa09Model.KzziK75) return null;
+                if (selected == null)
+                {
+                    cachedInfo = null;
+                    lastLiveQueryUtc = nowUtc;
+                    return null;
+                }
 
                 bool sameDevice = !string.IsNullOrEmpty(cachedInstanceId) &&
                                   string.Equals(cachedInstanceId, selected.InstanceId, StringComparison.OrdinalIgnoreCase);
 
-                // 实时取证失败（键盘休眠等）时，只有当接收器实例路径与缓存一致，才允许沿用上次的子型号。
-                CompxFa09Model effectiveModel = model;
-                if (!subtypeKnown && sameDevice && cachedSubtype >= 0)
+                // 子型号是静态固件事实：同一接收器实例取证过一次后直接复用，
+                // 不再每轮多发一帧 0x05（多一帧就多一次被固件丢帧的机会）。
+                byte subtype = 0;
+                bool subtypeKnown = false;
+                if (sameDevice && cachedSubtype >= 0)
                 {
-                    effectiveModel = ClassifySubtype((byte)cachedSubtype, true);
                     subtype = (byte)cachedSubtype;
+                    subtypeKnown = true;
+                }
+                else
+                {
+                    subtypeKnown = TryReadSubtype(selected, out subtype);
+                }
+                CompxFa09Model model = ClassifySubtype(subtype, subtypeKnown);
+                CompxFa09Model effectiveModel = model;
+
+                // KZZI K75：交给 KzziDeviceHelper，避免出现两张同物理设备的卡片。
+                if (model == CompxFa09Model.KzziK75)
+                {
+                    cachedInfo = null;
+                    lastLiveQueryUtc = nowUtc;
+                    return null;
                 }
 
                 int battery;
                 bool charging;
                 bool ok = TryQueryBattery(selected, out battery, out charging);
 
-                MouseBatteryInfo info = new MouseBatteryInfo();
+                MouseBatteryInfo info = cachedInfo;
+                if (info == null) info = new MouseBatteryInfo();
                 info.DeviceId = string.Format(CultureInfo.InvariantCulture, "{0}:{1:X4}:{2:X4}",
                     GetBrand(effectiveModel), VendorId, ProductId);
                 info.HardwareFingerprint = string.Format(CultureInfo.InvariantCulture, "HID:{0:X4}:{1:X4}", VendorId, ProductId);
@@ -362,6 +426,7 @@ namespace RazerBatteryTray
 
                 if (ok)
                 {
+                    consecutiveMisses = 0;
                     info.IsConnected = true;
                     info.IsSleeping = false;
                     info.IsCharging = false;
@@ -373,18 +438,33 @@ namespace RazerBatteryTray
                 }
                 else
                 {
-                    info.IsConnected = false;
-                    info.IsSleeping = true;
+                    consecutiveMisses++;
                     bool hasMemory = sameDevice && cachedBattery >= 0;
+                    // 接收器物理在位（上面已拿到活跃的私有端点），绝不能再把 IsConnected 打成 false：
+                    // 那会让「键盘休眠」与「接收器掉线」在 UI 上变成同一种离线卡片。
+                    info.IsConnected = true;
+                    info.IsSleeping = consecutiveMisses >= SleepMissThreshold;
                     info.IsCharging = false;
                     info.BatteryPercent = hasMemory ? cachedBattery : -1;
                     info.ExactBatteryPercent = hasMemory ? cachedBattery : 0;
                     info.LastUpdated = hasMemory ? cachedLastUpdated : DateTime.Now;
-                    info.CustomTooltip = hasMemory
-                        ? (info.DeviceName + " 接收器在线；键盘可能休眠，正在保留上次电量（0x4A 电量帧本轮无应答）")
-                        : BuildTooltip(effectiveModel, subtypeKnown, subtype);
+                    if (!info.IsSleeping)
+                    {
+                        // 单次丢帧：不翻状态、不显示休眠，只如实标注本轮没读到。
+                        info.CustomTooltip = hasMemory
+                            ? (info.DeviceName + " 接收器在线；本轮 0x4A 无应答（单次丢帧已忽略），保留上次电量")
+                            : (info.DeviceName + " 接收器在线，但 0x4A 电量帧本轮无应答，等待下一次查询");
+                    }
+                    else
+                    {
+                        info.CustomTooltip = hasMemory
+                            ? (info.DeviceName + " 接收器在线；连续两轮无 0x4A 应答，键盘可能处于休眠，正在保留上次电量")
+                            : BuildTooltip(effectiveModel, subtypeKnown, subtype);
+                    }
                 }
 
+                cachedInfo = info;
+                lastLiveQueryUtc = nowUtc;
                 return info;
             }
         }
