@@ -90,6 +90,11 @@
 3. **全量回归测试（一票否决）**：运行 `powershell -ExecutionPolicy Bypass -File tools/run_all_tests.ps1`，确保 100% PASS。
 4. **一键发布**：运行 `powershell -ExecutionPolicy Bypass -File tools/publish_release.ps1 -Version "X.Y.Z"`。
 
+### 5.3 离线构建（剥离在线更新）
+- 总开关在 `src/Core/ConfigManager.cs`：`IsOnlineUpdateDisabled()` 返回 `true` 即为离线构建；改回 `false` 即恢复在线更新，其余门禁点自动跟随。
+- 门禁点：`UpdateManager.CheckUpdateAsync`（网络入口）、`UpdateManager.PendingUpdate` / `HasPendingUpdate`（换版与回滚）、`MainForm.UI` 的 `StartPeriodicUpdateCheck` / `TriggerManualUpdateCheck`、托盘「检查更新」菜单项、关于页更新卡片。
+- 相关测试已适配：`test_update_tls_and_rollback` 与 `test_app_update_startup_and_reset` 在进程内调用 `SetOnlineUpdateDisabledForTesting(false)` 回放在线更新契约，新增 `OfflineBuild.OnlineUpdateIsFullyDisabled` 守护离线形态。
+
 ### 5.2 发布后“本地留旧测新”铁律
 - 云端发布最新版后，**本地 `src/Properties/AssemblyInfo.cs` 必须立即回滚为上一版本（如 `2.0.4.0`）并重新执行 `build.bat`**（保持未提交状态），以便用户在本地双击 `FerrisPulse.exe` 实测端到端自更新弹窗、下载校验与热替换闭环。
 

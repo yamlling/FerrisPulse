@@ -9,6 +9,12 @@ $ErrorActionPreference = "Stop"
 
 $asm = Load-FerrisPulseAssembly
 $root = Get-FerrisPulseRoot
+
+# 离线构建：在线更新链被 ConfigManager.IsOnlineUpdateDisabled() 短路。
+# 本用例回放的是 U1/U2 的 TLS 与替换/回滚机制，故在本进程内临时关闭门禁。
+$tCfg = $asm.GetType("RazerBatteryTray.ConfigManager", $true)
+$mToggle = $tCfg.GetMethod("SetOnlineUpdateDisabledForTesting", [System.Reflection.BindingFlags]"NonPublic,Static")
+if ($null -ne $mToggle) { $mToggle.Invoke($null, @($false)) | Out-Null }
 $BF = [System.Reflection.BindingFlags]"Public,NonPublic,Instance,Static"
 $tUpd = $asm.GetType("RazerBatteryTray.UpdateManager", $true)
 $mHas = $tUpd.GetMethod("HasPendingUpdate", [System.Reflection.BindingFlags]"Static,Public")

@@ -354,7 +354,7 @@ namespace RazerBatteryTray
             cardUpdate.MouseDown += OnDragMouseDown;
 
             lblCardUpdateTitle = new Label();
-            lblCardUpdateTitle.Text = "软件在线更新";
+            lblCardUpdateTitle.Text = "软件版本";
             lblCardUpdateTitle.Font = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
             lblCardUpdateTitle.ForeColor = Color.FromArgb(235, 240, 255);
             lblCardUpdateTitle.BackColor = cardUpdate.CardColor;
@@ -381,6 +381,9 @@ namespace RazerBatteryTray
             {
                 ConfigManager.SetAutoCheckUpdate(chkAutoUpdate.Checked);
             };
+            // 离线构建：自动检查更新没有意义，直接隐藏，避免用户以为关了开关还会联网。
+            chkAutoUpdate.Text = "开机与后台自动检查更新";
+            if (ConfigManager.IsOnlineUpdateDisabled()) chkAutoUpdate.Visible = false;
             cardUpdate.Controls.Add(chkAutoUpdate);
 
             lblUpdateStatus = new Label();
@@ -2492,6 +2495,19 @@ namespace RazerBatteryTray
         {
             if (this.IsDisposed || btnCheckUpdate == null || lblUpdateStatus == null) return;
 
+            // 离线构建：按钮固定为不可用的状态说明，不显示任何"检查更新/查看更新"入口。
+            if (ConfigManager.IsOnlineUpdateDisabled())
+            {
+                btnCheckUpdate.Text = "离线构建";
+                btnCheckUpdate.Enabled = false;
+                btnCheckUpdate.NormalColor = Color.FromArgb(36, 40, 52);
+                btnCheckUpdate.HoverColor = Color.FromArgb(36, 40, 52);
+                btnCheckUpdate.PressedColor = Color.FromArgb(36, 40, 52);
+                lblUpdateStatus.Text = "离线构建：已停用在线更新（当前版本 " + AppVersion + "）";
+                lblUpdateStatus.ForeColor = Color.FromArgb(150, 158, 172);
+                return;
+            }
+
             var pending = UpdateManager.PendingUpdate;
             if (pending != null && !string.IsNullOrEmpty(pending.LatestVersion) && UpdateManager.IsNewerVersion(pending.LatestVersion, AppVersion))
             {
@@ -2603,6 +2619,12 @@ namespace RazerBatteryTray
         }
 
         private void BtnCheckUpdate_Click(object sender, EventArgs e)
+        {
+            if (ConfigManager.IsOnlineUpdateDisabled()) return;
+            BtnCheckUpdate_ClickCore(sender, e);
+        }
+
+        private void BtnCheckUpdate_ClickCore(object sender, EventArgs e)
         {
             var pending = UpdateManager.PendingUpdate;
             if (pending != null && UpdateManager.IsNewerVersion(pending.LatestVersion, AppVersion))

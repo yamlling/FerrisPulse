@@ -4,6 +4,20 @@
 
 ---
 
+## 📴 [离线构建] - 2026-12-01 (彻底剥离在线更新)
+
+### 🔒 在线更新停用（一行总开关）
+
+- **总开关**：`src/Core/ConfigManager.cs` 的 `IsOnlineUpdateDisabled()` 返回 `true`（内部字段 `onlineUpdateDisabled`）。恢复在线更新只需把该字段置回 `false`，全部门禁点自动跟随。
+- **收口点**：
+  - `UpdateManager.CheckUpdateAsync`：入口直接返回，绝不发起任何网络请求（17 个 `version.json` 镜像一个都不碰）；
+  - `UpdateManager.PendingUpdate` / `HasPendingUpdate`：对外恒为空/假，已下载的待更新不再被采纳，启动期换版与 `TryRollbackPendingUpdate` 回滚一并失效；
+  - `MainForm.UI.StartPeriodicUpdateCheck` / `TriggerManualUpdateCheck`：定时器不创建、手动入口直接返回；
+  - 托盘「检查更新」菜单项隐藏；
+  - 关于页更新卡片：标题改为「软件版本」，按钮固定为「离线构建」且禁用，状态文案「离线构建：已停用在线更新（当前版本 x）」，自动检查复选框隐藏。
+- **测试**：新增 `OfflineBuild.OnlineUpdateIsFullyDisabled` 覆盖开关、待更新可见性与各入口源码契约；`test_update_tls_and_rollback` 与 `test_app_update_startup_and_reset` 通过 `SetOnlineUpdateDisabledForTesting(false)` 在本进程内回放在线更新时代的契约。
+- **注意**：`AutoCheckUpdate` 配置项保持纯读语义（仍可读写），只是离线构建下不再有代码使用它。
+
 ## 🛠️ [未发布] - 2026-11-30 (CompX 公版键盘「误显休眠」根治)
 
 ### 🔋 CompX 公版 `3554:FA09` 键盘族休眠误判根治（本机 LEOBOG Hi98 Pro 实测）

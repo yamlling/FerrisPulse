@@ -2550,6 +2550,7 @@ namespace RazerBatteryTray
 
         private void TriggerManualUpdateCheck()
         {
+            if (ConfigManager.IsOnlineUpdateDisabled()) return;
             UpdateManager.CheckUpdateAsync(delegate(bool success, UpdateInfo info, string error)
             {
                 if (this.IsDisposed) return;
@@ -2582,6 +2583,8 @@ namespace RazerBatteryTray
 
         private void StartPeriodicUpdateCheck()
         {
+            // 离线构建：连定时器都不创建。
+            if (ConfigManager.IsOnlineUpdateDisabled()) return;
             if (!ConfigManager.GetAutoCheckUpdate()) return;
 
             // 开机延迟 10 秒低优先级静默探测，若有更新直接弹出 UpdateNoticeForm 提示用户

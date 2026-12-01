@@ -121,8 +121,30 @@ namespace RazerBatteryTray
             catch { }
         }
 
+        /// <summary>
+        /// 离线构建总开关：返回 true 时彻底停用在线更新——不联网探测、不采纳待更新、
+        /// 不展示更新入口、不参与启动期换版与回滚。恢复在线更新只需把这里改成 false，
+        /// 其余门禁点（UpdateManager / MainForm / AboutForm / 托盘）会自动跟随。
+        /// </summary>
+        private static bool onlineUpdateDisabled = true;
+
+        public static bool IsOnlineUpdateDisabled()
+        {
+            return onlineUpdateDisabled;
+        }
+
+        /// <summary>
+        /// 仅供离线回放测试临时恢复在线更新路径；生产代码严禁调用。
+        /// </summary>
+        internal static void SetOnlineUpdateDisabledForTesting(bool disabled)
+        {
+            onlineUpdateDisabled = disabled;
+        }
+
         public static bool GetAutoCheckUpdate()
         {
+            // 保持纯读语义：离线与否由 IsOnlineUpdateDisabled() 单独判定，
+            // 不在这里改写用户配置的读值，避免影响设置回显与回放测试。
             return GetBool(AutoCheckUpdate, true);
         }
 

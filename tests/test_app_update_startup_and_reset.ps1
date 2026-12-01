@@ -4,6 +4,12 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "..\tools\TestHarness.ps1")
 
 $asm = Load-FerrisPulseAssembly
+
+# 离线构建：在线更新入口被 ConfigManager.IsOnlineUpdateDisabled() 短路。
+# 本用例回放的是在线更新时代的 UI 契约，故在本进程内临时关闭门禁。
+$tCfg = $asm.GetType("RazerBatteryTray.ConfigManager", $true)
+$mToggle = $tCfg.GetMethod("SetOnlineUpdateDisabledForTesting", [System.Reflection.BindingFlags]"NonPublic,Static")
+if ($null -ne $mToggle) { $mToggle.Invoke($null, @($false)) | Out-Null }
 $root = Get-FerrisPulseRoot
 $BF = [System.Reflection.BindingFlags]"Public,NonPublic,Instance,Static"
 

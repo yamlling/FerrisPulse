@@ -2121,6 +2121,9 @@ namespace RazerBatteryTray
         private void UpdateTrayUpdateMenuItem()
         {
             if (this.IsDisposed || checkUpdateMenuItem == null) return;
+            // 离线构建：托盘不出现更新入口。
+            checkUpdateMenuItem.Visible = !ConfigManager.IsOnlineUpdateDisabled();
+            if (!checkUpdateMenuItem.Visible) return;
             var pending = UpdateManager.PendingUpdate;
             if (pending != null && !string.IsNullOrEmpty(pending.LatestVersion) && UpdateManager.IsNewerVersion(pending.LatestVersion, UpdateManager.CurrentVersion))
             {
@@ -2137,6 +2140,7 @@ namespace RazerBatteryTray
 
         private void OnTrayUpdateMenuItemClicked()
         {
+            if (ConfigManager.IsOnlineUpdateDisabled()) return;
             var pending = UpdateManager.PendingUpdate;
             if (pending != null && UpdateManager.IsNewerVersion(pending.LatestVersion, UpdateManager.CurrentVersion))
             {

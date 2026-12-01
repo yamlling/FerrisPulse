@@ -87,6 +87,8 @@ namespace RazerBatteryTray
         {
             get
             {
+                // 离线构建：对外一律不可见，避免旧缓存把"查看新版本"入口又带出来。
+                if (ConfigManager.IsOnlineUpdateDisabled()) return null;
                 lock (_pendingLock) { return _pendingUpdate; }
             }
             set
@@ -234,6 +236,9 @@ namespace RazerBatteryTray
 
         public static void CheckUpdateAsync(Action<bool, UpdateInfo, string> callback)
         {
+            // 离线构建：绝不发起任何网络请求，也不回调（回调 false 会被 UI 当成"连接失败"误报）。
+            if (ConfigManager.IsOnlineUpdateDisabled()) return;
+
             ThreadPool.QueueUserWorkItem(delegate(object state)
             {
                 EnsureTlsSecurity();
@@ -499,6 +504,8 @@ namespace RazerBatteryTray
 
         public static bool HasPendingUpdate()
         {
+            // 离线构建：不参与启动期换版与回滚（TryRollbackPendingUpdate 经此一并短路）。
+            if (ConfigManager.IsOnlineUpdateDisabled()) return false;
             try
             {
                 using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(UpdateStateRegPath, false))

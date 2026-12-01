@@ -359,5 +359,41 @@ Invoke-TestCase "CompXFa09.KeyboardActivityBeatsQueryFailure" {
     $fa09 = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\CompxFa09KeyboardHelper.cs"), [System.Text.Encoding]::UTF8)
     Assert-True ($fa09.Contains("KeyboardActivity.SecondsSinceActivity")) "driver consults keyboard activity before flipping state"
 }
+Invoke-TestCase "OfflineBuild.OnlineUpdateIsFullyDisabled" {
+    # 离线构建：彻底剥离在线更新。所有网络入口与换版/回滚路径都必须被总开关短路。
+    $tCfg = $asm.GetType("RazerBatteryTray.ConfigManager")
+    $tUpd = $asm.GetType("RazerBatteryTray.UpdateManager")
+    Assert-True ($null -ne $tCfg) "ConfigManager exists"
+    Assert-True ($null -ne $tUpd) "UpdateManager exists"
+
+    $bfPubStatic = [System.Reflection.BindingFlags]"Public,Static"
+    $disabled = $tCfg.GetMethod("IsOnlineUpdateDisabled", $bfPubStatic)
+    Assert-True ($null -ne $disabled) "IsOnlineUpdateDisabled exists"
+    Assert-True ([bool]$disabled.Invoke($null, @())) "offline build flag is on"
+
+    # 待更新对外不可见，启动期换版与回滚一并失效
+    $hasPending = $tUpd.GetMethod("HasPendingUpdate", $bfPubStatic)
+    Assert-True (-not [bool]$hasPending.Invoke($null, @())) "HasPendingUpdate is always false in offline build"
+    $pendingProp = $tUpd.GetProperty("PendingUpdate", $bfPubStatic)
+    Assert-True ($null -eq $pendingProp.GetValue($null, $null)) "PendingUpdate never leaks a cached update"
+
+    $root = Get-FerrisPulseRoot
+    $um = [System.IO.File]::ReadAllText((Join-Path $root "src\Services\UpdateManager.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True ($um.Contains("if (ConfigManager.IsOnlineUpdateDisabled()) return;")) "CheckUpdateAsync short-circuits before any network call"
+    Assert-True ($um.Contains("if (ConfigManager.IsOnlineUpdateDisabled()) return null;")) "PendingUpdate getter is gated"
+    Assert-True ($um.Contains("if (ConfigManager.IsOnlineUpdateDisabled()) return false;")) "HasPendingUpdate is gated"
+
+    $mui = [System.IO.File]::ReadAllText((Join-Path $root "src\UI\Forms\MainForm.UI.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True ($mui.Contains("private void StartPeriodicUpdateCheck()")) "periodic check entry exists"
+    Assert-True ($mui.Contains("if (ConfigManager.IsOnlineUpdateDisabled()) return;")) "periodic/manual update entry is gated"
+
+    $about = [System.IO.File]::ReadAllText((Join-Path $root "src\UI\Forms\AboutForm.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True ($about.Contains("btnCheckUpdate.Enabled = false;")) "about button is disabled in offline build"
+    Assert-True ($about.Contains("离线构建：已停用在线更新")) "about page states offline build explicitly"
+
+    $tray = [System.IO.File]::ReadAllText((Join-Path $root "src\UI\Forms\MainForm.Tray.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True ($tray.Contains("checkUpdateMenuItem.Visible = !ConfigManager.IsOnlineUpdateDisabled();")) "tray update item hides in offline build"
+}
+
 
 
