@@ -268,6 +268,8 @@ namespace RazerBatteryTray
 
             {
 
+                RecordKeyboardActivityIfAny(m.LParam);
+
                 HandleMouseWakeInput(m.LParam);
 
             }
@@ -390,9 +392,58 @@ namespace RazerBatteryTray
             }
         }
 
+        private bool lastKeyboardRawRegistered;
+        private IntPtr lastKeyboardRawHwnd;
+
+        /// <summary>
+        /// 常驻注册键盘原始输入（UsagePage 1 / Usage 6，RIDEV_INPUTSINK）。
+        /// 刻意与鼠标唤醒检测分开：鼠标那条会随休眠候选清空而 RIDEV_REMOVE，
+        /// 而键盘活动是「设备在线」的物理事实来源，必须全程有效。
+        /// </summary>
+        private void EnsureKeyboardActivityDetector()
+        {
+            if (HardwareCommandBus.IsHardwareSandboxActive) return;
+            try
+            {
+                if (this.IsDisposed || !this.IsHandleCreated) return;
+                IntPtr hwnd = this.Handle;
+                if (lastKeyboardRawRegistered && lastKeyboardRawHwnd == hwnd) return;
+
+                RAWINPUTDEVICE[] rid = new RAWINPUTDEVICE[1];
+                rid[0].usUsagePage = HID_USAGE_PAGE_GENERIC;
+                rid[0].usUsage = HID_USAGE_GENERIC_KEYBOARD;
+                rid[0].dwFlags = RIDEV_INPUTSINK;
+                rid[0].hwndTarget = hwnd;
+                if (RegisterRawInputDevices(rid, 1, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE))))
+                {
+                    lastKeyboardRawRegistered = true;
+                    lastKeyboardRawHwnd = hwnd;
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// WM_INPUT 中识别键盘报文（dwType = 1）并打时间戳。
+        /// 按键能送达 Windows，就证明键盘物理在线；硬件判定优先采信这条事实。
+        /// </summary>
+        private void RecordKeyboardActivityIfAny(IntPtr hRawInput)
+        {
+            try
+            {
+                int size = Marshal.SizeOf(typeof(RAWINPUTHEADER));
+                RAWINPUTHEADER header;
+                if (GetRawInputData(hRawInput, RID_HEADER, out header, ref size, size) < 0) return;
+                if (header.dwType != RIM_TYPEKEYBOARD) return;
+                KeyboardActivity.RecordActivity();
+            }
+            catch { }
+        }
+
         private void EnableMouseWakeDetector(bool enable)
         {
             if (HardwareCommandBus.IsHardwareSandboxActive) return;
+            EnsureKeyboardActivityDetector();
             try
             {
                 if (this.IsDisposed) return;

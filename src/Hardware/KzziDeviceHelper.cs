@@ -93,26 +93,13 @@ namespace RazerBatteryTray
         {
             if (!IsKzziEndpoint(descriptor)) return false;
 
-            IntPtr handle = HidTransport.Open(descriptor.DevicePath);
-            if (!HidTransport.IsValidHandle(handle)) return false;
-            try
-            {
-                HidTransport.DrainReports(handle, ReportLength, 6);
-                byte[] tx = BuildStatusQuery();
-                if (!HidTransport.WriteReport(handle, tx, ReportLength, ReadTimeoutMs)) return false;
-
-                byte[] rx;
-                if (!HidTransport.ReadReport(handle, ReportLength, ReadTimeoutMs, out rx)) return false;
-                return IsKzziStatusFrame(rx, rx.Length);
-            }
-            catch
-            {
-                return false;
-            }
-            finally
-            {
-                HidTransport.Close(handle);
-            }
+            // 与 CompxFa09KeyboardHelper 共用同一把端点锁与同一份子型号缓存：
+            // 两方各自下发 0x05 会在同一输入队列上互吃应答，导致电量查询长期失败。
+            byte subtype;
+            bool known;
+            if (!CompxFa09KeyboardHelper.TryReadSharedSubtype(descriptor, out subtype, out known)) return false;
+            if (!known) return false;
+            return subtype == CompxFa09KeyboardHelper.SubtypeKzziK75;
         }
 
         public static MouseBatteryInfo QueryKzziDevice()

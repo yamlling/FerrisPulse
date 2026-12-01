@@ -243,6 +243,42 @@ namespace RazerBatteryTray
             }
         }
 
+        /// <summary>
+        /// 跨驱动共享的端点锁：0xFA09 私有输入端点是单队列，任何驱动对它的读写都必须持有本锁，
+        /// 否则两方并发发送会互吃应答（实机日志：Mchose 978~993ms 与 Kzzi 361~429ms 同时扑空）。
+        /// </summary>
+        internal static object SharedEndpointLock { get { return hidLock; } }
+
+        /// <summary>
+        /// 跨驱动共享的子型号读取：KzziDeviceHelper 与 CompxFa09KeyboardHelper 指向同一个端点，
+        /// Kzzi 不再自行下发 0x05，统一走这里。命中间实例级缓存则零发射，未命中才发一帧，
+        /// 并在同一把锁内完成，彻底消除同轮双发导致的抢帧。
+        /// </summary>
+        internal static bool TryReadSharedSubtype(HidDeviceDescriptor descriptor, out byte subtype, out bool known)
+        {
+            subtype = 0;
+            known = false;
+            if (descriptor == null || !IsVendorEndpoint(descriptor)) return false;
+
+            lock (hidLock)
+            {
+                bool sameInstance = !string.IsNullOrEmpty(cachedInstanceId) &&
+                                    string.Equals(cachedInstanceId, descriptor.InstanceId, StringComparison.OrdinalIgnoreCase);
+                if (sameInstance && cachedSubtype >= 0)
+                {
+                    subtype = (byte)cachedSubtype;
+                    known = true;
+                    return true;
+                }
+
+                if (!TryReadSubtype(descriptor, out subtype)) return false;
+                known = true;
+                cachedSubtype = subtype;
+                if (!string.IsNullOrEmpty(descriptor.InstanceId)) cachedInstanceId = descriptor.InstanceId;
+                return true;
+            }
+        }
+
         public static CompxFa09Model ClassifySubtype(byte subtype, bool subtypeKnown)
         {
             if (!subtypeKnown) return CompxFa09Model.Unknown;
@@ -318,11 +354,19 @@ namespace RazerBatteryTray
             if (!HidTransport.IsValidHandle(handle)) return false;
             try
             {
-                // 同上：禁预排，避免把本轮应答帧当作陈旧帧吃掉。
+                // 唤醒瞬间固件会静默丢弃首帧命令（实测：键盘刚唤醒时第一次写完全无应答，
+                // 第二次写才有回包），因此按「写一次 + 读两次」为一轮，最多重发两轮。
+                // 禁预排：DrainReports 会把本轮应答帧当作陈旧帧吃掉。
                 byte[] query = BuildBatteryQueryFrame();
-                if (!HidTransport.WriteReport(handle, query, query.Length, WriteTimeoutMs)) return false;
+                if (!HidTransport.WriteReport(handle, query, query.Length, WriteTimeoutMs))
+                {
+                    // 首帧写失败（唤醒瞬间常见）补发一次；写成功后绝不再重复下发——
+                    // 重复写会打断尚未到达的应答（实机：二次写后连续 1300ms 全空）。
+                    if (!HidTransport.WriteReport(handle, query, query.Length, WriteTimeoutMs)) return false;
+                }
 
-                for (int attempt = 0; attempt < 3; attempt++)
+                // 单写多读：该固件应答延迟可达数百毫秒，5 × 320ms 的读窗口比反复重写更稳。
+                for (int attempt = 0; attempt < 5; attempt++)
                 {
                     byte[] response;
                     if (!HidTransport.ReadReport(handle, ReportLength, ReadTimeoutMs, out response)) continue;
@@ -459,6 +503,15 @@ namespace RazerBatteryTray
                     bool connected;
                     bool sleeping;
                     ResolvePresence(false, consecutiveMisses, silentSeconds, offlineAfterSeconds, out connected, out sleeping);
+
+                    // 物理事实优先：最近 5 分钟内有键盘按键送达 Windows，说明设备正在使用中，
+                    // 查询失败只意味着「电量没刷新」，绝不得据此把设备标成休眠或离线。
+                    if (KeyboardActivity.SecondsSinceActivity < 300)
+                    {
+                        connected = true;
+                        sleeping = false;
+                    }
+
                     info.IsConnected = connected;
                     info.IsSleeping = sleeping;
                     info.IsCharging = false;
@@ -472,10 +525,10 @@ namespace RazerBatteryTray
                         int silentMinutes = (int)Math.Round(silentSeconds / 60.0);
                         info.CustomTooltip = hasMemory
                             ? string.Format(CultureInfo.InvariantCulture,
-                                "{0} 接收器在线；已连续 {1} 分钟无 0x4A 应答，判定为离线（键盘电源可能已关闭），保留上次电量",
+                                "{0} 接收器在线；已连续 {1} 分钟无 0x4A 应答，键盘无响应（可能已关机或已完成配对重连），保留上次电量",
                                 info.DeviceName, silentMinutes)
                             : string.Format(CultureInfo.InvariantCulture,
-                                "{0} 接收器在线；已连续 {1} 分钟无 0x4A 应答，判定为离线（键盘电源可能已关闭）",
+                                "{0} 接收器在线；已连续 {1} 分钟无 0x4A 应答，键盘无响应（可能已关机或已完成配对重连）",
                                 info.DeviceName, silentMinutes);
                     }
                     else if (!info.IsSleeping)

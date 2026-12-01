@@ -148,7 +148,12 @@ namespace RazerBatteryTray
 
         const ushort HID_USAGE_GENERIC_MOUSE = 0x02;
 
+        const ushort HID_USAGE_GENERIC_KEYBOARD = 0x06;
+
         const uint RIDEV_INPUTSINK = 0x00000100;
+
+        // GetRawInputData 的 dwType：0 = RIM_TYPEMOUSE，1 = RIM_TYPEKEYBOARD
+        const uint RIM_TYPEKEYBOARD = 1;
 
         const int WM_INPUT = 0x00FF;
 

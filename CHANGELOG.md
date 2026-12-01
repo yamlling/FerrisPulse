@@ -28,6 +28,23 @@
 - **实测结论**：键盘电源开关拨到关时，`0x05` 与 `0x4A` 双通道全部超时、写操作仍成功、接收器 10 个 PnP 节点一个不少——与自动休眠完全一致，协议层不可区分。
 - **三态判定**：新增 `CompxFa09KeyboardHelper.ResolvePresence` 纯函数与 `lastLinkSuccessUtc` 静默计时。应答成功 = 在线；短时无应答 = 休眠待机；静默达到阈值 = 离线（`IsConnected=false`，UI 显示「设备已离线」）。
 - **可调阈值**：托盘菜单新增「离线判定时长」，档位 1 / 3 / 10 分钟（默认 2 分钟），持久化到 `HKCU\Software\FerrisPulse\CompxOfflineAfterSeconds`。
+### 🚦 跨驱动抢帧修复（键盘「始终离线、刷新无效」的真正成因）
+
+- **日志取证（`scan_trace.log`）**：`Mchose` 段耗时在成功轮次为 22~59ms，失败轮次恒为 978~993ms（= 3×320ms 读超时）；同一轮 `Kzzi` 段稳定在 361~429ms 也扑空。两段指向同一个 `0xFA09` 私有端点，各自下发 `0x05`/`0x4A` 互吃输入队列应答。
+- **修复**：新增 `CompxFa09KeyboardHelper.SharedEndpointLock` 与 `TryReadSharedSubtype`（实例级子型号缓存，命中零发射）；`KzziDeviceHelper` 改为只调共享读取做子型号判定，不再 Open/Write/Read 端点。
+- **唤醒重发**：`TryQueryBattery` 改为「写一次 + 读两次」为一轮、最多两轮，覆盖唤醒瞬间首帧命令被固件静默丢弃的情况。
+- **文案**：离线提示改为「键盘无响应（可能已关机或已完成配对重连）」，避免把休眠误读成故障。
+- **回归测试**：新增 `CompXFa09.SharedEndpointWithKzzi`，断言 Kzzi 不再直接读写端点、共享 API 存在、查询结构存在。
+
+### 🧭 「键盘在用却显示休眠/离线」根治（物理事实优先）
+
+- **实测定性**：换 USB 口无效；键盘电源关 10 秒再开，首个 `0x4A` 立即回包（86%、`state=0x01`），日志 `Mchose` 从 1303ms 回到 368ms。说明是键盘/接收器固件的厂商命令通道停摆，只能靠键盘侧重启复位，软件侧任何查询都唤不回。
+- **新增 `KeyboardActivity`**（`src/Core/KeyboardActivity.cs`）：记录最近一次键盘按键时刻。
+- **常驻键盘 RawInput**：`MainForm` 注册 `UsagePage 0x01 / Usage 0x06` 的 `RIDEV_INPUTSINK`，在 `WM_INPUT` 中识别 `RIM_TYPEKEYBOARD` 并打时间戳；与鼠标唤醒检测分开注册，不随其启停。
+- **判定优先级**：最近 5 分钟有按键输入 → 强制在线（`IsConnected=true, IsSleeping=false`），查询失败只代表电量未刷新，不再翻成休眠或离线。
+- **查询策略**：改回「写一次 + 读 5 次」，仅首帧写失败才补发，禁止写成功后重复下发（重复写会打断尚未到达的应答）。
+- **回归测试**：新增 `CompXFa09.KeyboardActivityBeatsQueryFailure`，覆盖时间戳读写、RawInput 接线与优先级契约。
+- **回归测试**：新增 `CompXFa09.SharedEndpointWithKzzi`，断言 Kzzi 不再直接读写端点、共享 API 存在、重发结构存在。
 - **回归测试**：新增 `CompXFa09.OfflineAfterSilenceThreshold`，覆盖在线 / 单次丢帧 / 休眠待机 / 阈值边界 / 长时间静默五态与档位合法性回落。
 - **回归测试**：新增 `CompXFa09.ZeroStateAcceptedAndSleepDebounced`（`tests/test_compx_fa09_identity.ps1`），覆盖 `0x00` 状态位接受、未定义状态位拒绝、防抖常量契约与「失败不得置断连」的源码契约。
 

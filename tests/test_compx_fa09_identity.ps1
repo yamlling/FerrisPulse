@@ -312,4 +312,52 @@ Invoke-TestCase "CompXFa09.OfflineAfterSilenceThreshold" {
     Assert-Equal 120 ([int]$getSec.GetValue($null, $null)) "illegal value falls back to 120"
     $setSec.Invoke($null, @([int]120))
 }
+Invoke-TestCase "CompXFa09.SharedEndpointWithKzzi" {
+    # 实测（2026-12-01 日志）：Kzzi 与 CompxFa09 各自下发 0x05/0x4A 会互吃同一输入队列的应答，
+    # 表现为 CompX 每轮 978~993ms（3 次读全空）、Kzzi 每轮 361~429ms 同时扑空。
+    # 修复要求：Kzzi 不再自己写端点，统一走 CompxFa09 的共享读取，并共用同一把锁。
+    $tFamily = $asm.GetType("RazerBatteryTray.CompxFa09KeyboardHelper")
+    $bfNonPubStatic = [System.Reflection.BindingFlags]"NonPublic,Static"
+    Assert-True ($null -ne $tFamily.GetMethod("TryReadSharedSubtype", $bfNonPubStatic)) "TryReadSharedSubtype exists"
+    Assert-True ($null -ne $tFamily.GetProperty("SharedEndpointLock", $bfNonPubStatic)) "SharedEndpointLock exists"
+
+    $root = Get-FerrisPulseRoot
+    $kzziSrc = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\KzziDeviceHelper.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True ($kzziSrc.Contains("CompxFa09KeyboardHelper.TryReadSharedSubtype")) "Kzzi delegates subtype read to CompX helper"
+    Assert-True (-not $kzziSrc.Contains("HidTransport.WriteReport")) "Kzzi no longer writes the shared endpoint"
+    Assert-True (-not $kzziSrc.Contains("HidTransport.ReadReport")) "Kzzi no longer reads the shared endpoint"
+    Assert-True ($kzziSrc.Contains("SubtypeKzziK75")) "Kzzi identifies its own subtype constant"
+
+    $fa09Src = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\CompxFa09KeyboardHelper.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True ($fa09Src.Contains("attempt < 5")) "battery query uses single-write multi-read window"
+    Assert-True (-not $fa09Src.Contains("for (int round = 0; round < 2; round++)")) "battery query never re-writes after a successful send"
+}
+
+Invoke-TestCase "CompXFa09.KeyboardActivityBeatsQueryFailure" {
+    # 实测（2026-12-01）：键盘在 2.4G 下打字正常，但接收器厂商命令通道会长时间不响应
+    # 0x4A（0x05/0x4A 全部超时、PnP 节点齐全、写操作成功）。此时若只按查询结果判定，
+    # 会把正在使用的键盘误标成「休眠待机 / 已离线」。判据必须以键盘输入活动为准。
+    $tActivity = $asm.GetType("RazerBatteryTray.KeyboardActivity")
+    Assert-True ($null -ne $tActivity) "KeyboardActivity exists"
+    $record = $tActivity.GetMethod("RecordActivity", [System.Reflection.BindingFlags]"Public,Static")
+    $secProp = $tActivity.GetProperty("SecondsSinceActivity", [System.Reflection.BindingFlags]"Public,Static")
+    Assert-True ($null -ne $record) "RecordActivity exists"
+    Assert-True ($null -ne $secProp) "SecondsSinceActivity exists"
+
+    $before = [double]$secProp.GetValue($null, $null)
+    Assert-True ($before -ge 0) "seconds is measurable on cold start"
+    $record.Invoke($null, @()) | Out-Null
+    $after = [double]$secProp.GetValue($null, $null)
+    Assert-True ($after -lt 2) "recorded activity resets the silence window"
+
+    $root = Get-FerrisPulseRoot
+    $eventsSrc = [System.IO.File]::ReadAllText((Join-Path $root "src\UI\Forms\MainForm.Events.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True ($eventsSrc.Contains("RecordKeyboardActivityIfAny")) "WM_INPUT records keyboard activity"
+    Assert-True ($eventsSrc.Contains("EnsureKeyboardActivityDetector")) "keyboard raw input is registered"
+    Assert-True ($eventsSrc.Contains("HID_USAGE_GENERIC_KEYBOARD")) "keyboard usage page id is used"
+
+    $fa09 = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\CompxFa09KeyboardHelper.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True ($fa09.Contains("KeyboardActivity.SecondsSinceActivity")) "driver consults keyboard activity before flipping state"
+}
+
 

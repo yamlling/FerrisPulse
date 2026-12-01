@@ -104,6 +104,16 @@
   - 无应答且静默达到阈值 → 离线（`IsConnected=false, IsSleeping=false`），UI 走 `!IsConnected` 的「设备已离线」分支。
   - 阈值由托盘菜单「离线判定时长」设置，合法档位 `60 / 180 / 600` 秒，默认 `120` 秒，非法值回落默认；持久化值名 `CompxOfflineAfterSeconds`（键 `HKCU\Software\FerrisPulse`）。
   - 判定规则集中在 `CompxFa09KeyboardHelper.ResolvePresence` 纯函数，任何改动必须同步 `tests/test_compx_fa09_identity.ps1` 的 `OfflineAfterSilenceThreshold` 用例。
+- **跨驱动端点互斥（2026-12-01 日志取证）**：`KzziDeviceHelper` 与 `CompxFa09KeyboardHelper` 指向同一个 `0xFA09` 私有端点，各自下发 `0x05`/`0x4A` 会互吃同一输入队列里的应答。日志实证：同一轮扫描里 `Mchose` 段 978~993ms（3 次读全空）与 `Kzzi` 段 361~429ms 同时失败，而成功的轮次只有 22~59ms。铁律：
+  - 任何驱动读写该端点必须持有 `CompxFa09KeyboardHelper.SharedEndpointLock`；
+  - 子型号统一走 `CompxFa09KeyboardHelper.TryReadSharedSubtype`，命中实例级缓存即零发射，禁止各自再发 `0x05`；
+  - `KzziDeviceHelper` 只做子型号判定（`subtype == 0x02`），不再直接 Open/Write/Read 该端点。
+- **写成功后禁止重复下发（2026-12-01 实证）**：`TryQueryBattery` 改为「写一次 + 连续读 5 次（5 × 320ms）」。仅当首帧 `WriteReport` 本身失败时才补发一次；写成功后再重写会打断尚未到达的应答，实测多次重写后出现连续 1300ms 全空。失败轮次总耗时约 1.6 秒，属有意的等待成本。
+- **物理事实优先：键盘输入活动压过查询结果（2026-12-01 实测）**：该键盘在 2.4G 下打字正常、按键通道持续上报，但接收器厂商命令通道会长时间不响应——关机重启键盘后立即恢复（实测重启后首个 `0x4A` 回包 `13 4A 01 00 02 56 01 ... B7`，86%、`state=0x01`），换 USB 口无效，PnP 十个节点全程 `CM_PROB_NONE`。因此：
+  - UI 层常驻注册键盘 RawInput（`UsagePage 0x01 / Usage 0x06`，`RIDEV_INPUTSINK`），在 `WM_INPUT` 中识别 `dwType = 1` 并写入 `KeyboardActivity`；
+  - 硬件层判定时，若 `KeyboardActivity.SecondsSinceActivity < 300`，强制 `IsConnected = true, IsSleeping = false`，查询失败只意味着「电量未刷新」；
+  - 该规则优先于 `ResolvePresence` 的休眠/离线结论，任何改动必须保留这条优先级。
+
 - **ATK F1 Ultimate 2.0 (`373B:11D9`, `8k dongle-L`)（贡献者 “好的很”）**：
   - 仅暴露 `UsagePage 0xFF02 / Usage 0x0002` 的 **17/17 字节 Interrupt 端点**（`FeatureReportByteLength == 0`）。
   - **严禁在 `WriteFile` 前执行 `DrainReports`**，否则会打断 8K 接收器与鼠标的无线握手状态机。
