@@ -8,6 +8,7 @@
 > - 单品牌 HID 字节偏移 ➡️ `docs/HARDWARE_PROTOCOLS.md`（**按需定点检索，不要通读**）
 > - 扩展包格式 (.fp-adapter.json / .fp-driver.cs) ➡️ `docs/ADAPTER_SPECIFICATION.md`（按需）
 > - 性能与稳定性待优化清单（工单化，按批次开工）➡️ `docs/OPTIMIZATION_BACKLOG.md`（**动手优化前必读**，含证据行号与验证方式）
+> - 3.0 彻底重构的可行性判定、剔除清单、B0~B6 批次与验收矩阵 ➡️ `docs/REFACTOR_3.0_KICKOFF.md`（**重构期唯一开工依据**）
 
 ---
 
