@@ -48,19 +48,40 @@ if (-not ([System.Management.Automation.PSTypeName]"ScanCoalesceProbe").Type) {
 }
 
 Invoke-TestCase "1. 在途扫描期间到达的 5 次刷新不堆新扫描，且一次补跑收口" {
-    $mReset.Invoke($null, @()) | Out-Null
-    [ScanCoalesceProbe]::Running = $false
-    [ScanCoalesceProbe]::RunScanInBackground($tDm)
-    Assert-True ([ScanCoalesceProbe]::Running) "background scan started"
+    # 关键：必须等「在途令牌真的被持有」再发刷新，不能死等固定时长。
+    # 单次扫描耗时随驱动健康状况变化（优化前实测 ~5s；共享端点互斥 + 身份锁定后
+    # 冷启约 1.26s / 热态约 0.45s），固定 sleep 在快扫描上会直接落空，
+    # 把 5 次刷新全部放进扫描核心，制造「core scans=6」的假回归。
+    $observedInFlight = $false
+    $results = $null
+    $watch = $null
+    for ($attempt = 0; $attempt -lt 3 -and -not $observedInFlight; $attempt++) {
+        [ScanCoalesceProbe]::Running = $false
+        $mReset.Invoke($null, @()) | Out-Null
+        [ScanCoalesceProbe]::RunScanInBackground($tDm)
+        Assert-True ([ScanCoalesceProbe]::Running) "background scan started"
 
-    # 等 1.2s 确认已深入扫描核心内部（单次扫描实测约 5s）
-    [Threading.Thread]::Sleep(1200)
-    $results = New-Object "System.Collections.Generic.List[object]"
-    $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    for ($i = 0; $i -lt 5; $i++) {
-        $results.Add($mQuery.Invoke($null, @()))
+        $waitDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        while ([DateTime]::UtcNow -lt $waitDeadline) {
+            if ([ScanCoalesceProbe]::GetStaticInt($tDm, "scanInFlight") -ne 0) { $observedInFlight = $true; break }
+            if (-not [ScanCoalesceProbe]::Running) { break }
+            [Threading.Thread]::Sleep(5)
+        }
+
+        if ($observedInFlight) {
+            $results = New-Object "System.Collections.Generic.List[object]"
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            for ($i = 0; $i -lt 5; $i++) {
+                $results.Add($mQuery.Invoke($null, @()))
+            }
+            $watch.Stop()
+        } else {
+            # 扫描比轮询粒度还快：等它收口后重来一轮
+            $drain = [DateTime]::UtcNow.AddSeconds(30)
+            while ([ScanCoalesceProbe]::Running -and [DateTime]::UtcNow -lt $drain) { [Threading.Thread]::Sleep(20) }
+        }
     }
-    $watch.Stop()
+    Assert-True $observedInFlight "observed the in-flight token before firing coalesced callers"
 
     Assert-Equal 5 $results.Count "all 5 coalesced callers returned"
     foreach ($r in $results) { Assert-True ($null -ne $r) "coalesced caller received a list, not null" }

@@ -4,6 +4,37 @@
 
 ---
 
+## ⌨️ [未发布] - 2026-12-02 (CompX 公版键盘插线充电不显示充电)
+
+### ⚡ 充电位实测确证并上抛 UI（LEOBOG Hi98 Pro，`3554:FA09` 子型号 `0x03`）
+
+- **现象**：键盘插上 USB 线充电、同时用 2.4G 接收器工作时，控制面板不显示「充电中」，只显示「2.4G 无线 · 充电状态未知」。
+- **实测**：插线状态下对 `FF02/0002` 20/20 私有端点连发三轮 `0x4A`，回包全部为 `13 4A 01 00 02 58 10 ... C8` → `[5]=0x58`（88% 电量）、`[6]=0x10`；拔线后 `[6]` 回落 `0x00`/`0x01`。即 `0x10` 就是真实充电位。
+- **根因**：`CompxFa09KeyboardHelper.QueryDevice` 解析出了 `charging` 却按「语义未实测」丢弃——成功分支硬编码 `info.IsCharging = false`，同时 `IsChargingUnknown = true`、`Capabilities.ChargingFlagMeansUsbPoweredOnly = true`，UI 于是把充电态降级成「充电状态未知」。
+- **修复**：
+  - 成功分支 `info.IsCharging = charging; info.IsChargingUnknown = false;`；
+  - 失帧分支 `info.IsCharging = hasMemory && cachedCharging; info.IsChargingUnknown = !hasMemory;`，单次丢帧不再翻充电态；
+  - `ChargingFlagMeansUsbPoweredOnly` 在 `QueryDevice` 与 `CompxFa09KeyboardDriver.PopulateCapabilities` 两处均置 `false`；
+  - 同步更新帧注释与 `BuildTooltip` 文案，`docs/HARDWARE_PROTOCOLS.md` 1.5.1 新增「充电位必须上抛 UI」铁律。
+- **验证**：修复前卡片 `chg=False chgUnknown=True`；修复后连续三轮 `id=CompX:3554:FA09 conn=True sleep=False chg=True chgUnknown=False batt=95 transport=2.4G 无线 (CompX 公版)`。
+- **回归**：`tests/test_compx_fa09_identity.ps1` 14 用例全 PASS（新增 `ChargingFlagFromRealCapture`、`FrameDropKeepsChargingState`，并把 `DriverIdentityIsolation` 的旧「usb-powered-only」断言改为真实充电位断言）。
+- **附带修正**：`test_scan_coalescing` 用固定 `Sleep(1200)` 等「扫描已深入核心」，在扫描提速（冷启 1.26s / 热态 0.45s，原约 5s）后必然落空，误报 `core scans=6`；现改为轮询 `scanInFlight` 观察令牌，断言口径不变。
+
+## 🖱️ [未发布] - 2026-12-02 (VGN/VXE 鼠标插线充电被误判离线)
+
+### ⚡ 跨通道在线态与卡片身份修复（VXE Dragonfly R1，`3554:F58E` / `3554:F58F`）
+
+- **现象**：鼠标接 USB 线充电后，控制面板显示「设备已离线」，此前能正常显示「充电中」。
+- **实测**：两个身份同时在 PnP 中枚举，各自都带 `FF02/0002` 的 17/17 私有端点。插线后鼠标切到有线通道，2.4G 接收器对 Command 3 回「显式睡眠」帧。
+- **根因（两条同源缺陷）**：
+  1. `VgnDeviceHelper` 逐个尝试所有 3554 候选端点，任一端点失败即置 `isMouseOnline = false`，会覆盖掉前面已确认在线的结论；端点顺序由 `SetupDiEnumDeviceInterfaces` 决定，于是同一硬件时而在线、时而离线。
+  2. `foundPid` 同样被最后处理的端点覆盖，`DeviceId` 在 `VGN:3554:F58E` 与 `VGN:3554:F58F` 之间漂移，自定义名称、主题色与优先级绑定随之失配。
+- **修复**：
+  - 引入 `anyOnlineConfirmed`：任一通道确认在线后，其它端点的睡眠帧不得把整卡翻成离线；
+  - 新增 `CachedIdentityPid` 与 `TryReadConfiguredVgnPid()`：身份优先沿用用户配置（`PrimaryDeviceId` / `PriorityOrder` / `LastSelectedDevice`）中登记的 PID，其次沿用缓存，最后才用本次在线 PID，并持久化到 `Software\RazerBatteryTray\VgnCache`。
+- **验证**：修复前 `id=VGN:3554:F58F conn=False sleep=True`；修复后 `id=VGN:3554:F58E conn=True sleep=False chg=True batt=40`（`transport=有线连接`）。
+- **回归**：30 用例 28 PASS，两个失败为既有 UI 用例；`test_scan_coalescing` 复跑稳定通过（首轮为时序抖动）。
+
 ## 📴 [离线构建] - 2026-12-01 (彻底剥离在线更新)
 
 ### 🔒 在线更新停用（一行总开关）

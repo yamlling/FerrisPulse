@@ -72,6 +72,8 @@ namespace RazerBatteryTray
         public static int CachedBatteryPercent = -1;
         public static bool CachedIsCharging = false;
         public static string CachedDeviceName = "";
+        /// <summary>卡片身份锁定的 PID：首次登记后固定，防止 2.4G 与有线两个身份互相顶替导致 DeviceId 漂移。</summary>
+        public static int CachedIdentityPid = 0;
         public static DateTime CachedLastUpdated = DateTime.MinValue;
         public static bool HasValidHardwareReading = false;
         public static int CachedBatteryVoltageMv = -1;
@@ -183,6 +185,62 @@ namespace RazerBatteryTray
             return 8.0;
         }
 
+        private const string DeviceConfigRegistryKey = @"Software\RazerBatteryTray";
+
+        /// <summary>
+        /// 从用户既有配置（主卡 / 优先级 / 上次选中）解析已登记的 VGN 卡片 PID。
+        /// 2.4G 接收器与有线通道是两个不同 PID；若身份随端点枚举顺序漂移，
+        /// 自定义名称、主题色与优先级绑定会全部失配，表现为「换了个设备」。
+        /// </summary>
+        private static int TryReadConfiguredVgnPid()
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(DeviceConfigRegistryKey, false))
+                {
+                    if (key != null)
+                    {
+                        int p = ExtractVgnPid(key.GetValue("PrimaryDeviceId") as string);
+                        if (p > 0) return p;
+
+                        string order = key.GetValue("PriorityOrder") as string;
+                        if (!string.IsNullOrEmpty(order))
+                        {
+                            string[] parts = order.Split(',');
+                            for (int i = 0; i < parts.Length; i++)
+                            {
+                                p = ExtractVgnPid(parts[i]);
+                                if (p > 0) return p;
+                            }
+                        }
+                    }
+                }
+
+                using (var key2 = Registry.CurrentUser.OpenSubKey(@"Software\FerrisPulse", false))
+                {
+                    if (key2 != null)
+                    {
+                        int p = ExtractVgnPid(key2.GetValue("LastSelectedDevice") as string);
+                        if (p > 0) return p;
+                    }
+                }
+            }
+            catch { }
+            return 0;
+        }
+
+        private static int ExtractVgnPid(string deviceId)
+        {
+            if (string.IsNullOrEmpty(deviceId)) return 0;
+            string[] parts = deviceId.Split(':');
+            if (parts.Length < 3) return 0;
+            if (!string.Equals(parts[1], "3554", StringComparison.OrdinalIgnoreCase)) return 0;
+            int pid;
+            if (int.TryParse(parts[2], System.Globalization.NumberStyles.HexNumber,
+                    System.Globalization.CultureInfo.InvariantCulture, out pid)) return pid;
+            return 0;
+        }
+
         public static void LoadHardwareCache()
         {
             try
@@ -209,6 +267,9 @@ namespace RazerBatteryTray
                                 HasValidHardwareReading = false;
                             }
                         }
+
+                        var ipObj = key.GetValue("IdentityPid");
+                        if (ipObj != null) CachedIdentityPid = Convert.ToInt32(ipObj);
 
                         var dn = key.GetValue("DeviceName") as string;
                         if (!string.IsNullOrEmpty(dn))
@@ -253,6 +314,7 @@ namespace RazerBatteryTray
                             key.SetValue("BatteryPercent", CachedBatteryPercent);
                             key.SetValue("IsValid", HasValidHardwareReading ? 1 : 0);
                         }
+                        if (CachedIdentityPid > 0) key.SetValue("IdentityPid", CachedIdentityPid, RegistryValueKind.DWord);
                         if (!string.IsNullOrEmpty(CachedDeviceName)) key.SetValue("DeviceName", CachedDeviceName);
                         key.SetValue("IsZaopin", lastKnownIsZaopin ? 1 : 0, RegistryValueKind.DWord);
                         key.SetValue("IsCharging", CachedIsCharging ? 1 : 0);
@@ -1279,6 +1341,8 @@ namespace RazerBatteryTray
                 int foundBattery = -1;
                 bool foundCharging = false;
                 bool isMouseOnline = false;
+                // 任一通道（2.4G / 有线）确认在线后不再被其它端点的睡眠帧推翻
+                bool anyOnlineConfirmed = false;
                 int foundPid = 0;
                 int detectedCid = 0;
                 int detectedMid = 0;
@@ -1440,12 +1504,14 @@ namespace RazerBatteryTray
                                                                     foundVoltageMv = parsedMv;
                                                                 }
                                                                 if (!onlineConfirmed) isMouseOnline = true;
+                                                                anyOnlineConfirmed = true;
                                                             }
                                                         }
 
                                                         if (onlineConfirmed)
                                                         {
                                                             isMouseOnline = true;
+                                                            anyOnlineConfirmed = true;
 
                                                             // 5. Query Current DPI Stage (地址 0x04，读 2 字节 value + 奇偶校验 0x55-value)：校验响应命令号 rx[1]==0x08
                                                             byte[] rxStage = null;
@@ -1533,7 +1599,9 @@ namespace RazerBatteryTray
                                                         }
                                                         else
                                                         {
-                                                            isMouseOnline = false;
+                                                            // 插线充电时鼠标会切到有线通道，2.4G 接收器随后回显式睡眠帧。
+                                                            // 只要任一通道已确认在线，该睡眠帧不得把整张卡片翻成离线。
+                                                            if (!anyOnlineConfirmed) isMouseOnline = false;
                                                         }
                                                     }
                                                     finally
@@ -1676,6 +1744,16 @@ namespace RazerBatteryTray
                     {
                         lastKnownPollingRate = foundPollingRate;
                     }
+                    // 身份锁定：优先沿用用户配置中登记过的 PID，其次沿用缓存，最后才用本次在线 PID。
+                    int identityPid = TryReadConfiguredVgnPid();
+                    if (identityPid <= 0 && CachedIdentityPid > 0) identityPid = CachedIdentityPid;
+                    if (identityPid <= 0) identityPid = foundPid;
+                    if (identityPid > 0 && identityPid != CachedIdentityPid)
+                    {
+                        CachedIdentityPid = identityPid;
+                        SaveHardwareCache();
+                    }
+
                     if (isZaopinNow)
                     {
                         SaveHardwareCache();
@@ -1683,7 +1761,7 @@ namespace RazerBatteryTray
 
                     return new MouseBatteryInfo
                     {
-                        DeviceId = brandName + ":3554:" + (foundPid > 0 ? foundPid.ToString("X4") : "3554"),
+                        DeviceId = brandName + ":3554:" + (identityPid > 0 ? identityPid.ToString("X4") : "3554"),
                         Brand = brandName,
                         DeviceName = devName,
                         Category = DeviceCategory.Mouse,

@@ -167,7 +167,8 @@ Invoke-TestCase "CompXFa09.DriverIdentityIsolation" {
     Assert-True ($leobogCard.Capabilities.SupportsBattery) "battery supported"
     Assert-True (-not $leobogCard.Capabilities.SupportsDpi) "DPI not claimed"
     Assert-True (-not $leobogCard.Capabilities.SupportsPollingRate) "polling rate not claimed"
-    Assert-True ($leobogCard.Capabilities.ChargingFlagMeansUsbPoweredOnly) "charging flag is usb-powered-only"
+    # 0x10 已实测为插线充电位（2026-12-02 真帧），能力契约不得再降级成「仅 USB 供电」。
+    Assert-True (-not $leobogCard.Capabilities.ChargingFlagMeansUsbPoweredOnly) "charging flag is a real charging bit"
 }
 
 Invoke-TestCase "CompXFa09.DuplicateCardNamespaceNormalization" {
@@ -358,6 +359,49 @@ Invoke-TestCase "CompXFa09.KeyboardActivityBeatsQueryFailure" {
 
     $fa09 = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\CompxFa09KeyboardHelper.cs"), [System.Text.Encoding]::UTF8)
     Assert-True ($fa09.Contains("KeyboardActivity.SecondsSinceActivity")) "driver consults keyboard activity before flipping state"
+}
+Invoke-TestCase "CompXFa09.ChargingFlagFromRealCapture" {
+    # 实测（2026-12-02，LEOBOG Hi98 Pro 实机）：键盘插 USB 线充电 + 2.4G 接收器同时在线时，
+    # 0x4A 回包 [6] 稳定为 0x10（连发三轮一致）；拔线回落 0x00/0x01。
+    # 历史实现把 [6] 一律丢弃（IsCharging 恒 false + IsChargingUnknown=true），
+    # 导致卡片只显示「2.4G 无线 · 充电状态未知」——即用户报的「插线充电不显示充电」BUG。
+    $tFamily = $asm.GetType("RazerBatteryTray.CompxFa09KeyboardHelper")
+    $parse = $tFamily.GetMethod("TryParseBatteryResponse", $bfPubStatic)
+    Assert-True ($null -ne $parse) "TryParseBatteryResponse exists"
+
+    # 插线充电真帧：13 4A 01 00 02 58 10 ... C8 → 88% 且充电
+    [byte[]]$chg = Parse-HexBytes "13 4A 01 00 02 58 10 00 00 00 00 00 00 00 00 00 00 00 00 C8"
+    $aChg = [object[]]@($chg.PSObject.BaseObject, 20, [int]0, [bool]$false)
+    Assert-True ([bool]$parse.Invoke($null, $aChg)) "charging frame parsed"
+    Assert-Equal 88 ([int]$aChg[2]) "charging frame battery = 88"
+    Assert-True ([bool]$aChg[3]) "charging flag = true when [6]=0x10"
+
+    # 电池供电真帧：13 4A 01 00 02 5E 01 ... BF → 94%，不充电
+    [byte[]]$bat = Parse-HexBytes "13 4A 01 00 02 5E 01 00 00 00 00 00 00 00 00 00 00 00 00 BF"
+    $aBat = [object[]]@($bat.PSObject.BaseObject, 20, [int]0, [bool]$true)
+    Assert-True ([bool]$parse.Invoke($null, $aBat)) "battery frame parsed"
+    Assert-Equal 94 ([int]$aBat[2]) "battery frame = 94"
+    Assert-True (-not [bool]$aBat[3]) "charging flag = false when [6]=0x01"
+
+    # 0x00 与 0x01 等价（电池供电）：13 4A 01 00 02 5E 00 ... BE
+    [byte[]]$zero = Parse-HexBytes "13 4A 01 00 02 5E 00 00 00 00 00 00 00 00 00 00 00 00 00 BE"
+    $aZero = [object[]]@($zero.PSObject.BaseObject, 20, [int]0, [bool]$true)
+    Assert-True ([bool]$parse.Invoke($null, $aZero)) "0x00 state accepted"
+    Assert-True (-not [bool]$aZero[3]) "0x00 is not charging"
+
+    # 契约：充电位必须真的上抛，能力声明不得再把 0x10 降级成「仅 USB 供电」
+    $root = Get-FerrisPulseRoot
+    $fa09 = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\CompxFa09KeyboardHelper.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True ($fa09.Contains("info.IsCharging = charging;")) "QueryDevice propagates the parsed charging flag"
+    Assert-True (-not $fa09.Contains("ChargingFlagMeansUsbPoweredOnly = true")) "capability no longer downgrades [6]=0x10"
+}
+
+Invoke-TestCase "CompXFa09.FrameDropKeepsChargingState" {
+    # 单次丢帧不得翻充电态：沿用缓存结论，避免充电动画闪烁。
+    $root = Get-FerrisPulseRoot
+    $fa09 = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\CompxFa09KeyboardHelper.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True ($fa09.Contains("info.IsCharging = hasMemory && cachedCharging;")) "failure branch reuses cached charging state"
+    Assert-True ($fa09.Contains("info.IsChargingUnknown = !hasMemory;")) "unknown only when nothing is cached"
 }
 Invoke-TestCase "OfflineBuild.OnlineUpdateIsFullyDisabled" {
     # 离线构建：彻底剥离在线更新。所有网络入口与换版/回滚路径都必须被总开关短路。

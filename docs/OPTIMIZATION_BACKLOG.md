@@ -298,6 +298,7 @@ powershell -ExecutionPolicy Bypass -File tools/run_all_tests.ps1
   - 全程未引入 `Thread.Sleep` 等锁写法。
 - 新增 `tests/test_scan_coalescing.ps1`（实测：并发 5 次触发 → 核心执行 **2** 次；令牌占用时 10 次触发 → 核心 **0** 次且 `pendingRescan=1`）。
 - 背景数据：本机刷新间隔 5s、单次扫描 5s，改造前每次刷新都会完整排队；改造后同一时刻最多「1 次在途 + 1 次补跑」。
+- **测试铁律（2026-12-02 修正）**：用例 1 曾用固定 `Sleep(1200)` 等「扫描已深入核心」，在扫描加速后必然落空——共享端点互斥与身份锁定落地后，本机单次扫描实测 **冷启 1.26s / 热态 0.45s**（原 ~5s），固定 sleep 结束时扫描早已收口，5 次刷新全部进入核心，于是报出 `core scans=6` 的**假回归**。现改为轮询 `scanInFlight`（5ms 粒度、10s 上限、最多 3 轮）确认令牌真的被持有，再发刷新；断言口径（`core scans <= 2`）不变。任何依赖「单次扫描固定耗时」的用例都必须改成状态观察式。
 
 ### M3 · 共用公版 PID 身份隔离（已落地，含清单事实校正）
 - **清单校正**：清单里写的 `BuiltIn:CompxFa09Keyboard` **在代码中并不存在**；真正覆盖 CompX `3554:FA09` 的内置驱动是 `BuiltIn:KzziKeyboard`（KZZI K75），该 PID 还被 MCHOSE G75 PRO / MARVO / AULA / YUNZII 共用。

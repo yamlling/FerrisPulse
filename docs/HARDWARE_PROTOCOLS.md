@@ -62,6 +62,9 @@
   - **VGN 蜻蜓 F1 Pro (`3554:F503`) 等鼠标**：`UsagePage 0xFF02 / Usage 0x0002`，输入/输出严格为 **17/17 字节**，Report ID `0x08`。通信顺序：`Cmd 1` 握手 -> `Cmd 2` 驱动激活 -> `Cmd 3` 在线查询 -> `Cmd 4` 电量查询（回复 `byte[6]` 电量，`byte[7]==1` 充电，校验和为 `85 - (sum(b[1..15]) & 0xFF) - 8`）。
   - **CompX 公版 `3554:FA09` 键盘族（`CompxFa09KeyboardHelper.cs`，详见 1.5.1）**：同样使用 `3554` 与 `FF02/0002`，但输入/输出严格为 **20/20 字节**！查询帧 `13 4A 00 ... 5D`（前 19 字节和低 8 位校验），回复 `byte[5]` 为电量（`0..100`），`byte[6]` 为状态（`0x10` 充电 / `0x01` 电池供电）。**该 PID 被 MCHOSE G75 PRO / KZZI K75 / LEOBOG Hi98 Pro 等多家共用，严禁按 PID 认定单一品牌。**
   - **隔离要求**：`VgnDeviceHelper.IsVgnProtocolEndpoint` 必须校验 `inputLength == 17 && outputLength == 17 && pid != 0xFA09`，严禁使用 `>= 17`。
+  - **多通道在线态与身份锁定（2026-12-02 实测）**：同一只 VXE Dragonfly R1 会同时枚举出 `3554:F58E`（2.4G 接收器）与 `3554:F58F`（有线）两个身份，各自都带 `FF02/0002` 的 17/17 端点。插线后鼠标切到有线，2.4G 接收器回「显式睡眠」帧。铁律：
+    - 遍历多个候选端点时，任一通道确认在线后，其它端点的睡眠帧**不得**把 `isMouseOnline` 翻回 false（用 `anyOnlineConfirmed` 闸门）；
+    - `DeviceId` 的 PID 必须锁定：优先沿用用户配置（`PrimaryDeviceId` / `PriorityOrder` / `LastSelectedDevice`）里登记的 PID，其次沿用 `CachedIdentityPid` 缓存，最后才用本次在线 PID，禁止让 `foundPid` 随枚举顺序漂移。
 
 #### 1.5.1 CompX 公版 `3554:FA09` 键盘族：品牌归属只能看 0x05 子型号字节
 
@@ -92,6 +95,11 @@
 - **隐藏标记迁移**：用户隐藏过历史上那张错标卡片时，`HideOrDeleteDevice` 会把全部命名空间变体写成隐藏标记；身份修正后必须用 `DeviceManager.IsHiddenExplicitly` 的**精确键**判定该家族卡片，避免新卡片被旧错标卡片的标记连带隐藏（用户重新隐藏时写入的正是精确键，语义不受影响）。
 - **驱动隔离**：`CompxFa09KeyboardDriver` 只看 `DriverId`/`VID:PID`+品牌，禁止按品牌名 `CompX` 泛化——`CompX:05AC:024F` 是另一套公版键盘（`CompxWirelessKeyboardHelper`，33 字节 `0xFF60/0x61`）。同时 `HardwareDriverRegistry.RequiresStrictIdentity` 必须把 `BuiltIn:KzziKeyboard` 与 `BuiltIn:CompxFa09Keyboard` 纳入严格身份校验，否则两者的 `MatchesVidPid(3554, FA09)` 会互相吞卡片。
 - **状态位 `[6]` 的完整取值（2026-11-30 实机取证）**：`0x10` = USB 供电/充电位，`0x01` = 电池供电，**`0x00` = 电池供电且无附加状态（合法）**。历史实现只认 `0x01/0x10`，会把 `0x00` 判成解析失败并倒推成「休眠」；现三值均接受，仅 `0x10` 置充电语义。
+- **充电位必须上抛 UI（2026-12-02 实机取证，修复「插线充电不显示充电」）**：键盘插 USB 线充电 + 2.4G 接收器同时在线时，`0x4A` 回包为 `13 4A 01 00 02 58 10 ... C8`——`[5]=0x58`（88%）、`[6]=0x10`，连发三轮完全一致；拔线后 `[6]` 回落 `0x00`/`0x01`。历史实现以「语义未实测」为由把 `[6]` 一律丢弃（`info.IsCharging = false` 恒成立 + `IsChargingUnknown = true` + `ChargingFlagMeansUsbPoweredOnly = true`），卡片只显示「2.4G 无线 · 充电状态未知」。铁律：
+  - 成功解析到合法 `0x4A` 帧时 `IsCharging = (report[6] == 0x10)`、`IsChargingUnknown = false`；
+  - 失帧时沿用缓存结论（`IsCharging = hasMemory && cachedCharging`），单次丢帧不得让充电动画闪烁，`IsChargingUnknown = !hasMemory`；
+  - 本机型 `Capabilities.ChargingFlagMeansUsbPoweredOnly` 必须为 `false`：`0x10` 就是真实充电位，不是「仅表示 USB 已插上」；
+  - 该键盘在 2.4G 形态下 `Transport` 不含「有线/USB」，故 UI 走 2.4G 分支的 `IsCharging` 呈现（`⚡ 充电中` + 充电光波），断言见 `tests/test_compx_fa09_identity.ps1` 的 `ChargingFlagFromRealCapture` 与 `FrameDropKeepsChargingState`。
 - **单次应答 ≠ 可随意连发（实机 26 次探测结论）**：同一接收器在一轮扫描里会被 `CompxFa09KeyboardDriver` 与 `MchoseDeviceHelper.AppendG75Device` 两次调进 `QueryDevice`，公版固件对紧密连发的 `0x4A` 会静默丢帧（实测连发后出现 10/26 次超时，静默 1.2 秒后恢复全绿）。因此必须遵守：
   - `RepeatGuardMs = 300`：同轮重复调用直接复用上一次结果，绝不二次下发；
   - `HealthyThrottleMs = 1200`：健康态软节流；失败态不受此闸门约束，保证用户点「立即刷新」能真实重发；

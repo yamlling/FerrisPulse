@@ -9,7 +9,7 @@
 //   MARVO Titan 98 / AULA F75 / YUNZII 等厂商共用同一套公版接收器：
 //     · USB 描述符完全同质：产品串恒为 "2.4G Wireless Receiver"，制造商 "CX"；
 //     · 电量协议完全同质：TX `13 4A 00 ... <前19字节和&0xFF>`，
-//       RX `[5]=电量(0..100)`、`[6]=状态(0x01 电池供电 / 0x10 充电)`。
+//       RX `[5]=电量(0..100)`、`[6]=状态(0x00/0x01 电池供电 / 0x10 USB 供电充电中)`。
 //   因此「VID + PID + UsagePage + 20/20 报告长度 + 电量帧」这一整套指纹**都无法区分品牌**，
 //   绝不能把 0xFA09 直接等同某个品牌。历史实现在 MchoseDeviceHelper 里把 0xFA09 硬编码为
 //   MCHOSE G75 PRO，导致 LEOBOG Hi98 Pro 被整机型误标（BUG 已确证，见 CHANGELOG）。
@@ -34,6 +34,12 @@
 //   直接置 IsSleeping=true 并把 IsConnected 打成 false，表现为「键盘明明在用却显示离线休眠、
 //   点立即刷新也无效」。现改为：300ms 重复闸门 + 健康态 1.2s 软节流 + 连续 2 次未应答才置休眠
 //   + 失败保持 IsConnected=true + 禁 DrainReports 预排 + 0x00 状态位视同电池供电。
+//
+//   【充电位 0x10 实测确证（2026-12-02 实机取证）】
+//   键盘插 USB 线充电 + 2.4G 接收器同时在线时，0x4A 回包 `13 4A 01 00 02 58 10 ... C8`
+//   的 `[6]` 稳定为 `0x10`（连发三轮一致），拔线后回落 `0x00`/`0x01`。
+//   历史实现因「未实测」把 `[6]` 一律丢弃（IsCharging 恒 false + IsChargingUnknown=true），
+//   导致插线充电时卡片只显示「2.4G 无线 · 充电状态未知」，即用户报的 BUG。
 // 依赖关系: HidTransport.cs, MouseBatteryInfo.cs, HardwareDriverBase.cs, Microsoft.Win32
 //
 // ⚠️ AI 维护准则 (AI MAINTENANCE DIRECTIVE - DO NOT REMOVE) ⚠️:
@@ -317,8 +323,10 @@ namespace RazerBatteryTray
         }
 
         /// <summary>
-        /// 解析 0x4A 电量回包：`[5]=电量(0..100)`、`[6]=状态(0x01 电池 / 0x10 充电)`。
-        /// 实测样本：`13 4A 01 00 02 5E 01 ... BF` → 94% 电池供电（LEOBOG Hi98 Pro 实机）。
+        /// 解析 0x4A 电量回包：`[5]=电量(0..100)`、`[6]=状态(0x00/0x01 电池 / 0x10 USB 供电充电中)`。
+        /// 实测样本（LEOBOG Hi98 Pro 实机）：
+        ///   电池供电 `13 4A 01 00 02 5E 01 ... BF` → 94%；
+        ///   插线充电 `13 4A 01 00 02 58 10 ... C8` → 88% 且 `[6]=0x10`（2026-12-02 连发三轮一致）。
         /// </summary>
         public static bool TryParseBatteryResponse(byte[] report, int length, out int batteryPercent, out bool isCharging)
         {
@@ -470,7 +478,8 @@ namespace RazerBatteryTray
                 info.Transport = TransportName;
                 info.IsCustom = false;
                 info.IsDonglePresent = true;
-                // 公版固件的 0x10「充电」位语义未实测，只上报电量、不宣称充电中。
+                // 0x10 语义已实测确证（见文件头）：默认按「未知」起步，
+                // 仅在成功解析到合法 0x4A 帧（或命中同实例缓存）时按实测结论改写。
                 info.IsChargingUnknown = true;
                 info.Capabilities.SupportsBattery = true;
                 info.Capabilities.SupportsDpi = false;
@@ -478,7 +487,8 @@ namespace RazerBatteryTray
                 info.Capabilities.SupportsPollingRate = false;
                 info.Capabilities.SupportsXyIndependence = false;
                 info.Capabilities.SupportsHardwareDpiMonitor = false;
-                info.Capabilities.ChargingFlagMeansUsbPoweredOnly = true;
+                // 0x10 已实测为 USB 供电充电位，不再按「只表示 USB 已插上」降级呈现。
+                info.Capabilities.ChargingFlagMeansUsbPoweredOnly = false;
                 info.Capabilities.ThemeColorHex = (effectiveModel == CompxFa09Model.LeobogHi98Pro) ? "#FF6D00" : "#00BCD4";
                 info.Capabilities.PerformanceCardTitle = info.DeviceName;
 
@@ -488,7 +498,9 @@ namespace RazerBatteryTray
                     lastLinkSuccessUtc = DateTime.UtcNow;
                     info.IsConnected = true;
                     info.IsSleeping = false;
-                    info.IsCharging = false;
+                    // 实测：插 USB 线充电时 [6]=0x10，拔线回落 0x00/0x01。
+                    info.IsCharging = charging;
+                    info.IsChargingUnknown = false;
                     info.BatteryPercent = battery;
                     info.ExactBatteryPercent = battery;
                     info.LastUpdated = DateTime.Now;
@@ -514,7 +526,9 @@ namespace RazerBatteryTray
 
                     info.IsConnected = connected;
                     info.IsSleeping = sleeping;
-                    info.IsCharging = false;
+                    // 单次丢帧不翻充电态：沿用缓存结论，避免充电动画闪烁。
+                    info.IsCharging = hasMemory && cachedCharging;
+                    info.IsChargingUnknown = !hasMemory;
                     info.BatteryPercent = hasMemory ? cachedBattery : -1;
                     info.ExactBatteryPercent = hasMemory ? cachedBattery : 0;
                     info.LastUpdated = hasMemory ? cachedLastUpdated : DateTime.Now;
@@ -556,7 +570,7 @@ namespace RazerBatteryTray
         {
             if (model == CompxFa09Model.LeobogHi98Pro)
             {
-                return "LEOBOG Hi98 Pro 2.4G 接收器（CompX 公版 0x3554:0xFA09，固件子型号 0x03）。电量取自 0x4A 状态帧 [5]；公版固件的充电位未实测，不显示充电状态。";
+                return "LEOBOG Hi98 Pro 2.4G 接收器（CompX 公版 0x3554:0xFA09，固件子型号 0x03）。电量取自 0x4A 状态帧 [5]，充电位取 [6]（0x10 = 插线充电中）。";
             }
             if (!subtypeKnown)
             {
@@ -716,8 +730,8 @@ namespace RazerBatteryTray
             dev.Capabilities.SupportsPollingRate = false;
             dev.Capabilities.SupportsXyIndependence = false;
             dev.Capabilities.SupportsHardwareDpiMonitor = false;
-            // 公版固件 0x10 位只说明 USB 已供电，不等同电池正在充电。
-            dev.Capabilities.ChargingFlagMeansUsbPoweredOnly = true;
+            // 0x4A [6]=0x10 已实测为插线充电位，允许上抛 UI 呈现「充电中」。
+            dev.Capabilities.ChargingFlagMeansUsbPoweredOnly = false;
             if (string.IsNullOrEmpty(dev.CustomTooltip))
             {
                 dev.CustomTooltip = "CompX 公版 2.4G 键盘接收器（0x3554:0xFA09）：仅提供电量，不提供 DPI/回报率/灯效能力。";
