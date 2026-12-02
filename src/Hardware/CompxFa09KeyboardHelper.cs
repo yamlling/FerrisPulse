@@ -403,6 +403,16 @@ namespace RazerBatteryTray
         /// </summary>
         public static MouseBatteryInfo QueryDevice()
         {
+            return QueryDeviceCore(true);
+        }
+
+        /// <summary>
+        /// 带持久化开关的查询入口。控制面板可见期的 5 秒轻探测传 false：
+        /// 每 5 秒写一次 HKCU 缓存既无收益又徒增 IO，内存缓存照常更新即可。
+        /// 除注册表落盘外，两条路径行为完全一致（同一把锁、同一套节流、同一份实例缓存）。
+        /// </summary>
+        internal static MouseBatteryInfo QueryDeviceCore(bool persistCache)
+        {
             lock (hidLock)
             {
                 DateTime nowUtc = DateTime.UtcNow;
@@ -505,7 +515,7 @@ namespace RazerBatteryTray
                     info.ExactBatteryPercent = battery;
                     info.LastUpdated = DateTime.Now;
                     info.CustomTooltip = BuildTooltip(effectiveModel, subtypeKnown, subtype);
-                    SaveCache(subtypeKnown, subtype, battery, charging, info.DeviceName, selected.InstanceId);
+                    SaveCache(subtypeKnown, subtype, battery, charging, info.DeviceName, selected.InstanceId, persistCache);
                 }
                 else
                 {
@@ -663,7 +673,7 @@ namespace RazerBatteryTray
             catch { }
         }
 
-        private static void SaveCache(bool subtypeKnown, byte subtype, int battery, bool charging, string deviceName, string instanceId)
+        private static void SaveCache(bool subtypeKnown, byte subtype, int battery, bool charging, string deviceName, string instanceId, bool persistCache)
         {
             if (subtypeKnown) cachedSubtype = subtype;
             cachedBattery = battery;
@@ -671,6 +681,8 @@ namespace RazerBatteryTray
             cachedDeviceName = deviceName;
             cachedInstanceId = instanceId;
             cachedLastUpdated = DateTime.Now;
+            // 内存缓存已更新；轻探测路径到此为止，绝不触碰注册表。
+            if (!persistCache) return;
             try
             {
                 using (RegistryKey key = Registry.CurrentUser.CreateSubKey(CacheRegistryKey))

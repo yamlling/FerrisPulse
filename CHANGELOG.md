@@ -4,6 +4,26 @@
 
 ---
 
+## 🔄 [未发布] - 2026-12-02 (键盘插拔充电线不立即刷新)
+
+### ⚡ 控制面板可见期轻量充电态探测（A 方案，只做这一项）
+
+- **现象**：键盘插/拔 USB 充电线后卡片不立即翻转，鼠标插拔却是即时的。
+- **根因（两层）**：
+  1. **硬件层**：键盘的 USB 线只取电、不枚举任何设备节点——实测插着充电线时 `VID_3554` 下仍只有 `FA09`（接收器）与 `F58E`（鼠标接收器），没有第二个键盘 PID。因此 `WM_DEVICECHANGE` 不触发，事件链 `OnDeviceHardwareChange`（250ms 去抖）一次都不走。鼠标插线会枚举出 `F58F` 整套设备树，所以鼠标即时。
+  2. **软件层**：唯一剩下的自动刷新是全局 `updateTimer`，合法档位只有 30s/60s/300s，本机实测 `RefreshInterval = 300000`（5 分钟）。
+- **实测开销基线**：热态单次全量扫描墙上 430~470ms、CPU 仅 16~62ms（其余是 HID 读等待），每次要遍历 29 个 HID 接口。三档折算 CPU 占用 0.12% / 0.06% / 0.01%，都不可感知——所以问题不是 CPU，而是「设备唤醒次数」与「插线及时性」。
+- **修复（只做 A，不做 B）**：新增 `src/UI/Forms/MainForm.PanelProbe.cs`：
+  - 面板**可见且未最小化**时每 5 秒调一次 `CompxFa09KeyboardHelper.QueryDeviceCore(false)`：只发一帧 `0x4A`，复用 `SharedEndpointLock` / `RepeatGuardMs` / `HealthyThrottleMs` / 实例缓存，**不写注册表缓存**（新增 `persistCache` 开关，内存缓存照常更新）；
+  - 与上一轮基线比对充电位/在线态/休眠态/电量，**只有真变化**才发起一次全量刷新（`ApplyDeviceStatus` 完整落地，托盘与多托盘一并更新），否则零重绘；
+  - 键盘无应答（休眠/关机/接收器丢失）时周期自动从 5s 放宽到 30s，避免每 5s 空等一次 1.6s 读窗口；
+  - HID 读写全部在工作线程（`ThreadPool` + `Interlocked` 在途闸门），`Forms.Timer.Tick` 只做闸门与派发，失败态绝不冷冻 UI；
+  - 隐藏 / 最小化 / 硬件沙盒态立即停表；挂载点覆盖 `OnVisibleChanged`、`ShowWindow`、`OnResize`（窗口状态变化），三条路径互相兜底。
+- **开销对比**：全量扫描频率不变（仍按用户档位）；`0x4A` 发帧只在看面板时发生（看 30 分钟 ≈ 360 帧），比把全局档位降到 30s 的 2880 次/天低一个量级，且不增加键盘唤醒负担。
+- **验证**：
+  - 轻探测路径实测不落盘：连调 3 次 `QueryDeviceCore(false)` 后 `HKCU\Software\RazerBatteryTray\CompXFa09Cache\LastUpdated` 不变；改调公开 `QueryDevice()` 后立即变化。
+  - 新增 `tests/test_panel_keyboard_probe.ps1`（5 用例：间隔常量 5000/30000、方法契约、只轻查询不全量扫描 + 工作线程 + 在途闸门 + 三重闸门、挂载点 ≥2 且 OnResize 按窗口状态判定、`QueryDeviceCore` 与 `persistCache` 契约）。
+
 ## ⌨️ [未发布] - 2026-12-02 (CompX 公版键盘插线充电不显示充电)
 
 ### ⚡ 充电位实测确证并上抛 UI（LEOBOG Hi98 Pro，`3554:FA09` 子型号 `0x03`）

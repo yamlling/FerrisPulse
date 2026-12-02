@@ -1402,6 +1402,29 @@ namespace RazerBatteryTray
 
             }
 
+            // 面板可见性变化：控制面板可见期轻量充电态探测的开关（见 MainForm.PanelProbe.cs）
+            UpdatePanelProbe();
+
+        }
+
+        protected override void OnResize(EventArgs e)
+
+        {
+
+            base.OnResize(e);
+
+            // 最小化 / 还原不一定会走 VisibleChanged，这里按窗口状态变化补一次开关判定
+
+            if (panelProbeLastWindowState != this.WindowState)
+
+            {
+
+                panelProbeLastWindowState = this.WindowState;
+
+                UpdatePanelProbe();
+
+            }
+
         }
 
 
@@ -1545,6 +1568,10 @@ namespace RazerBatteryTray
                 // 与 Nuphy 物理态读取串行（读硬件设置会开 HID 端点，与全量扫描并发会撞 busy），
                 // 读取结束后再由 RequestRefreshOnPanelOpen 回 UI 线程带节流发起刷新。
                 SyncAllDevicesPhysicalState(RequestRefreshOnPanelOpen);
+
+                // 从最小化 / 隐藏还原时同步恢复轻量探测（VisibleChanged 不一定触发）
+
+                UpdatePanelProbe();
 
             }
 

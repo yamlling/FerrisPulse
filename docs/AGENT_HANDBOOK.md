@@ -166,3 +166,14 @@
 
 > 契约验证：`tests/test_panel_refresh_ring.ps1`（7 用例，含真实绘制像素断言）。
 
+### 9.5 充电线不会产生设备事件——可见期必须自己探测（2026-12-02）
+
+**这是一条硬件事实，不是实现缺陷**：键盘的 USB 充电线只取电、不枚举任何设备节点，`WM_DEVICECHANGE` 一次都不会来；鼠标插线会枚举出整棵新的 PID 设备树，所以鼠标"插上就变"、键盘不。排查任何"设备状态不刷新"问题，先确认该动作是否改变了 USB 拓扑。
+
+- 事件链：`MainForm.Events` 的 `WM_DEVICECHANGE` → `OnDeviceHardwareChange()`（250ms 去抖 + 1000ms 二次）→ `RefreshBatteryStatus`；`RegisterDeviceNotification` 用 `DEVICE_NOTIFY_ALL_INTERFACE_CLASSES`，只要有 HID 接口增删就会收到。
+- 全局 `updateTimer` 合法档位只有 `30000 / 60000 / 300000`（默认 60s）——**不要靠提速全局扫描换及时性**：30s 档实测每天 2880 次全量扫描（29 个 HID 接口全枚举），且每次都会唤醒键盘接收器，续航与占空比双双恶化。
+- 正确做法：`MainForm.PanelProbe.cs` —— 面板**可见且未最小化**时每 5s 只调 `CompxFa09KeyboardHelper.QueryDeviceCore(false)`（复用共享端点锁与 1.2s 软节流、**不写注册表**），充电位/在线态/休眠态/电量真变化才发起一次全量刷新；键盘无应答自动降到 30s；隐藏/最小化/沙盒态立即停表。
+- 铁律：探测**只能**用单设备轻查询。若用 `RefreshBatteryStatus` 当探测手段，等于每 5s 跑一整轮扫描（占空比 9~25%），属于设计错误。
+
+> 契约验证：`tests/test_panel_refresh_ring.ps1`（7 用例，含真实绘制像素断言）、`tests/test_panel_keyboard_probe.ps1`（5 用例，轻查询/线程/闸门/挂载点/不写注册表）。
+
