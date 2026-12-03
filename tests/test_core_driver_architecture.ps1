@@ -571,14 +571,6 @@ Invoke-TestCase "9. 全品牌高刷鼠标防卡死契约 (零越界强开/零盲
     Assert-True (-not $vgnSrc.Contains("while (true)")) "VgnDeviceHelper has no unbounded while(true) drain loops"
     Assert-True ($vgnSrc.Contains("probeHandle")) "VgnDeviceHelper probes 0xFF02 endpoint with 0 access before GENERIC_READ|WRITE"
 
-    # 5. LogitechDeviceHelper: pid_0aba pre-filter before GENERIC_READ|WRITE & isHidppEndpoint before ProductString
-    $lgSrc = [IO.File]::ReadAllText((Join-Path $root "src\Hardware\LogitechDeviceHelper.cs"), [Text.Encoding]::UTF8)
-    $qProXIdx = $lgSrc.IndexOf("public static MouseBatteryInfo QueryLogitechProXHeadset()")
-    $qProXBody = $lgSrc.Substring($qProXIdx, $lgSrc.IndexOf("public static List<MouseBatteryInfo> QueryAllLogitechDevices()") - $qProXIdx)
-    Assert-True ($qProXBody.IndexOf("pid_0aba") -gt 0 -and $qProXBody.IndexOf("pid_0aba") -lt $qProXBody.IndexOf("CreateFile(")) "Logitech ProX scan filters pid_0aba before opening RW handle"
-    $qLgIdx = $lgSrc.IndexOf("bool isHidppEndpoint =")
-    $qLgProdIdx = $lgSrc.IndexOf("HidD_GetProductString(handle, sb, sb.Capacity)", $lgSrc.IndexOf("QueryAllLogitechDevices"))
-    Assert-True ($qLgIdx -gt 0 -and $qLgProdIdx -gt $qLgIdx) "Logitech QueryAllLogitechDevices calls ProductString only after confirming HID++ endpoint"
 
     # 6. RazerDeviceHelper FastQueryDpi cooldown guard + MainForm WM_INPUT zero-alloc fast path
     $rzSrc = [IO.File]::ReadAllText((Join-Path $root "src\Hardware\RazerDeviceHelper.cs"), [Text.Encoding]::UTF8)
@@ -589,13 +581,11 @@ Invoke-TestCase "9. 全品牌高刷鼠标防卡死契约 (零越界强开/零盲
 
 Invoke-TestCase "10. 异步 Overlapped P0 安全契约 / UI 刷新合并 / GenericHid 内存安全" {
     foreach ($rel in @(
-        "src\Hardware\VgnDeviceHelper.cs",
-        "src\Hardware\LogitechDeviceHelper.cs",
-        "src\Hardware\EndgameGearDeviceHelper.cs",
-        "src\Hardware\UniversalGamingDeviceHelper.cs",
-        "src\Hardware\CorsairDeviceHelper.cs",
-        "src\Hardware\HyperXDeviceHelper.cs",
-        "src\Hardware\SteelSeriesDeviceHelper.cs"
+        "src\\Hardware\\VgnDeviceHelper.cs",
+        "src\\Hardware\\LogitechDeviceHelper.cs",
+        "src\\Hardware\\EndgameGearDeviceHelper.cs",
+        "src\\Hardware\\UniversalGamingDeviceHelper.cs",
+        "src\\Hardware\\CorsairDeviceHelper.cs"
     )) {
         $src = [IO.File]::ReadAllText((Join-Path $root $rel), [Text.Encoding]::UTF8)
         Assert-True ($src.Contains("GCHandleType.Pinned")) ("$rel pins overlapped buffers via GCHandleType.Pinned")

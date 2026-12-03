@@ -80,21 +80,6 @@ Invoke-TestCase "Logitech.CacheIsolationAudioFilterAndProXAdc" {
         Assert-Equal $ac.Exp ([bool]$mAudio.Invoke($null, @([int]$ac.Pid, [string]$ac.Name))) ("Audio filter " + $ac.Name)
     }
 
-    $mParseAdc = $tLogi.GetMethod("ParseProXAdcPayload", $bfAnyStatic)
-    $mVoltPct = $tLogi.GetMethod("ProXVoltageToPercent", $bfAnyStatic)
-    $mDetCat = $tLogi.GetMethod("DetectCategory", $bfPubStatic)
-    Assert-True ($null -ne $mParseAdc -and $null -ne $mVoltPct) "Pro X ADC helpers"
-
-    $adc1 = [object[]]@(([byte[]]@(0x0F, 0xA0, 0x01)).PSObject.BaseObject, 0, 0) # 4000mV discharging
-    Assert-True ([bool]$mParseAdc.Invoke($null, $adc1) -and [int]$adc1[1] -eq 4000 -and [int]$adc1[2] -eq 1) "Pro X 4000mV discharging"
-    $adc2 = [object[]]@(([byte[]]@(0x0F, 0x0A, 0x03)).PSObject.BaseObject, 0, 0) # 3850mV charging
-    Assert-True ([bool]$mParseAdc.Invoke($null, $adc2) -and [int]$adc2[1] -eq 3850 -and [int]$adc2[2] -eq 3) "Pro X 3850mV charging"
-    Assert-True (-not [bool]$mParseAdc.Invoke($null, [object[]]@(([byte[]]@(0x05, 0x00, 0x01)).PSObject.BaseObject, 0, 0))) "Pro X under-voltage rejected"
-    Assert-True (-not [bool]$mParseAdc.Invoke($null, [object[]]@(([byte[]]@(0x12, 0x00, 0x01)).PSObject.BaseObject, 0, 0))) "Pro X over-voltage rejected"
-    Assert-Equal 80 ([int]$mVoltPct.Invoke($null, @(4000))) "ProXVoltageToPercent 4000mV"
-    Assert-Equal 0 ([int]$mVoltPct.Invoke($null, @(3500))) "ProXVoltageToPercent 3500mV"
-    Assert-Equal 100 ([int]$mVoltPct.Invoke($null, @(4200))) "ProXVoltageToPercent 4200mV"
-    Assert-Equal "Headset" ($mDetCat.Invoke($null, @([int]0x0ABA, "Logitech G PRO X Wireless 游戏耳机")).ToString()) "0x0ABA Headset"
 }
 
 Invoke-TestCase "Logitech.Mr0097OfflineProtocolAndRouting" {

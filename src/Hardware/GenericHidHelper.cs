@@ -279,11 +279,6 @@ namespace RazerBatteryTray
                                             attr.Size = Marshal.SizeOf(attr);
                                             RazerDeviceHelper.HidD_GetAttributes(handle, ref attr);
 
-                                            // 水月雨 GM-01 PRO 由专属 MoondropDeviceHelper 负责注册，通用扫描不再泛化它。
-                                            if (MoondropDeviceHelper.IsManagedDevice(attr.VendorID, attr.ProductID))
-                                            {
-                                                continue;
-                                            }
 
                                             string key = string.Format("{0:X4}:{1:X4}", attr.VendorID, attr.ProductID);
                                             if (existingIds != null)
@@ -349,10 +344,8 @@ namespace RazerBatteryTray
                                                     string prodStr = !string.IsNullOrEmpty(prod) ? prod : "HID 兼容外设";
 
                                                     DeviceCategory devCat = DeviceCategory.Generic;
-                                                    if (isGamepad) devCat = DeviceCategory.Gamepad;
-                                                    else if (isHeadset) devCat = DeviceCategory.Headset;
-                                                    else if (isDongle) devCat = DeviceCategory.Dongle;
-                                                    else if (isKeyboard) devCat = DeviceCategory.Keyboard;
+
+                                                    if (isKeyboard) devCat = DeviceCategory.Keyboard;
                                                     else if (isMouse) devCat = DeviceCategory.Mouse;
 
                                                     var existing = result.Find(r => r.DeviceId == "HID:" + key);
@@ -512,11 +505,8 @@ namespace RazerBatteryTray
 
                     string prod = "";
                     bool hasPeripheralEndpoint = false;
-                    bool isGamepad = false;
-                    bool isHeadset = false;
                     bool isKeyboard = false;
                     bool isMouse = false;
-                    bool isDongle = false;
 
                     for (int j = 0; j < group.Count; j++)
                     {
@@ -537,11 +527,8 @@ namespace RazerBatteryTray
                         bool epMouse = (ep.UsagePage == 0x01 && ep.Usage == 0x02) || pl.Contains("mouse") || pl.Contains("鼠标");
                         bool epDongle = pl.Contains("dongle") || pl.Contains("receiver") || pl.Contains("接收器");
 
-                        if (epGamepad) isGamepad = true;
-                        if (epHeadset) isHeadset = true;
                         if (epKeyboard) isKeyboard = true;
                         if (epMouse) isMouse = true;
-                        if (epDongle) isDongle = true;
 
                         if (epGamepad || epHeadset || epKeyboard || epMouse || epDongle || ep.UsagePage >= 0xFF00 || !string.IsNullOrEmpty(ep.ProductString))
                         {
@@ -552,15 +539,14 @@ namespace RazerBatteryTray
                     if (!hasPeripheralEndpoint) continue;
 
                     DeviceCategory cat = DeviceCategory.Generic;
-                    if (isGamepad) cat = DeviceCategory.Gamepad;
-                    else if (isHeadset) cat = DeviceCategory.Headset;
-                    else if (first.VendorId == 0x1532)
+
+                    if (first.VendorId == 0x1532)
                     {
                         cat = RazerDeviceHelper.GetRazerDeviceCategory(first.ProductId, prod);
                     }
                     else if (isMouse) cat = DeviceCategory.Mouse;
                     else if (isKeyboard) cat = DeviceCategory.Keyboard;
-                    else if (isDongle) cat = DeviceCategory.Dongle;
+
 
                     string brandName = GetMajorBrandName(first.VendorId) ?? "HID";
                     string displayName = !string.IsNullOrEmpty(prod) ? prod : string.Format("{0} 未适配外设 ({1})", brandName, key);

@@ -237,53 +237,6 @@ Invoke-TestCase "Razer.BasiliskLightingAndTrayIsolation" {
     $contextMenu.Dispose()
 }
 
-Invoke-TestCase "Razer.HeadsetsBlackSharkAndKrakenV4" {
-    $hsType = $asm.GetType("RazerBatteryTray.RazerHeadsetHelper")
-    Assert-True ($null -ne $hsType) "RazerHeadsetHelper missing"
-    $cmdBatt = [byte]$hsType.GetField("CmdGetBattery", $bfPubStatic).GetValue($null)
-    $cmdChg = [byte]$hsType.GetField("CmdGetCharging", $bfPubStatic).GetValue($null)
-    $cmdConn = [byte]$hsType.GetField("CmdGetConnection", $bfPubStatic).GetValue($null)
-
-    [byte[]]$bsBattRx = @(0x02, 0x0E, 0x50, 0x49, 0x08, 0xD6, 0x54, 0x66, 0x0F, 0x00, 0x04, 0x00, 0x21, 0x01, 0x01, 0x58)
-    [byte[]]$bsChgRx  = @(0x02, 0x0E, 0x50, 0x49, 0x08, 0xD7, 0x5F, 0x66, 0x0F, 0x00, 0x04, 0x00, 0x2A, 0x01, 0x01, 0x00)
-    [byte[]]$bsConnRx = @(0x02, 0x0E, 0x50, 0x49, 0x08, 0xD5, 0x4C, 0x66, 0x0F, 0x00, 0x04, 0x00, 0x20, 0x01, 0x01, 0x01)
-    [byte[]]$bsBadMagic = @(0x02, 0x0E, 0x00, 0x00, 0x08, 0, 0, 0, 0, 0, 4, 0, 0x21, 1, 1, 88)
-
-    Assert-Equal 88 ([RazerBatteryTray.RazerHeadsetHelper]::ParseReplyValue($bsBattRx, $cmdBatt)) "BlackShark 88% battery"
-    Assert-Equal 0  ([RazerBatteryTray.RazerHeadsetHelper]::ParseReplyValue($bsChgRx, $cmdChg)) "BlackShark discharging"
-    Assert-Equal 1  ([RazerBatteryTray.RazerHeadsetHelper]::ParseReplyValue($bsConnRx, $cmdConn)) "BlackShark connected"
-    Assert-Equal -1 ([RazerBatteryTray.RazerHeadsetHelper]::ParseReplyValue($bsBattRx, $cmdChg)) "BlackShark wrong cmd rejected"
-    Assert-Equal -1 ([RazerBatteryTray.RazerHeadsetHelper]::ParseReplyValue($bsBadMagic, $cmdBatt)) "BlackShark bad magic rejected"
-    Assert-Equal -1 ([RazerBatteryTray.RazerHeadsetHelper]::ParseReplyValue($null, $cmdBatt)) "BlackShark null rejected"
-    Assert-Equal -1 ([RazerBatteryTray.RazerHeadsetHelper]::ParseReplyValue((New-Object byte[] 4), $cmdBatt)) "BlackShark short rejected"
-    $bsTx = [RazerBatteryTray.RazerHeadsetHelper]::BuildFrame($cmdBatt)
-    Assert-Equal 64 $bsTx.Length "BlackShark BuildFrame len"
-    Assert-Equal "02-80-08-00-00-50-41-08-00-03-21-00" ([BitConverter]::ToString($bsTx, 0, 12)) "BlackShark BuildFrame header"
-
-    $dmSrc = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\DeviceManager.cs"), [System.Text.Encoding]::UTF8)
-    Assert-True ($dmSrc.Contains("RazerHeadsetHelper.QueryAllRazerHeadsets()")) "DeviceManager mounts RazerHeadsetHelper"
-
-    function New-KrakenFrame([byte]$cmd, [byte]$val) {
-        $f = New-Object byte[] 64
-        [byte[]]$p = @(2, 2, 0x60, 0, 0, 0, 5, 0, 0x80, 0x80, $cmd, 1, 1, $val)
-        [Array]::Copy($p, 0, $f, 0, $p.Length)
-        return ,$f
-    }
-    Assert-Equal 69 ([RazerBatteryTray.RazerHeadsetHelper]::ParseKrakenReplyValue((New-KrakenFrame 0x21 69), 0x21)) "Kraken V4 battery 69"
-    Assert-Equal 0  ([RazerBatteryTray.RazerHeadsetHelper]::ParseKrakenReplyValue((New-KrakenFrame 0x2A 0), 0x2A)) "Kraken V4 discharging"
-    Assert-Equal 1  ([RazerBatteryTray.RazerHeadsetHelper]::ParseKrakenReplyValue((New-KrakenFrame 0x2A 1), 0x2A)) "Kraken V4 charging"
-    Assert-Equal 1  ([RazerBatteryTray.RazerHeadsetHelper]::ParseKrakenReplyValue((New-KrakenFrame 0x20 1), 0x20)) "Kraken V4 online"
-    Assert-Equal 0  ([RazerBatteryTray.RazerHeadsetHelper]::ParseKrakenReplyValue((New-KrakenFrame 0x21 0), 0x21)) "Kraken V4 0%"
-    Assert-Equal 100 ([RazerBatteryTray.RazerHeadsetHelper]::ParseKrakenReplyValue((New-KrakenFrame 0x21 100), 0x21)) "Kraken V4 100%"
-    Assert-Equal -1 ([RazerBatteryTray.RazerHeadsetHelper]::ParseKrakenReplyValue((New-KrakenFrame 0x21 101), 0x21)) "Kraken V4 >100 rejected"
-    Assert-Equal -1 ([RazerBatteryTray.RazerHeadsetHelper]::ParseKrakenReplyValue((New-KrakenFrame 0x2A 2), 0x2A)) "Kraken V4 unknown charging rejected"
-    Assert-Equal -1 ([RazerBatteryTray.RazerHeadsetHelper]::ParseKrakenReplyValue((New-Object byte[] 13), 0x21)) "Kraken V4 truncated"
-    Assert-Equal -1 ([RazerBatteryTray.RazerHeadsetHelper]::ParseKrakenReplyValue($null, 0x21)) "Kraken V4 null"
-    $kTx = [RazerBatteryTray.RazerHeadsetHelper]::BuildKrakenFrame(0x21)
-    Assert-Equal "02-00-60-00-00-00-04-00-00-80-21-00" ([BitConverter]::ToString($kTx, 0, 12)) "Kraken BuildFrame"
-    Assert-Equal "Razer Kraken V4" ([RazerBatteryTray.RazerHeadsetHelper]::GetHeadsetModelName(0x056C, "Razer Kraken V4 - Chat")) "Kraken chat suffix stripped"
-    Assert-True ([RazerBatteryTray.RazerHeadsetHelper]::IsRazerHeadset("HID\VID_1532&PID_056C&MI_05")) "IsRazerHeadset 056C"
-}
 
 Invoke-TestCase "Razer.ViperV3ButtonMappingAndJsonRoundTrip" {
     $bmType = $asm.GetType("RazerBatteryTray.RazerButtonMapping")
@@ -439,18 +392,6 @@ Invoke-TestCase "Razer.OldModelsMultiInterfaceBusyRetryAndClassicPolling" {
     Assert-Equal 8000 ([int]$mDecModern.Invoke($null, @([byte]0x01))) "Modern 0x01 -> 8000Hz"
     Assert-Equal 1000 ([int]$mDecModern.Invoke($null, @([byte]0x08))) "Modern 0x08 -> 1000Hz"
 
-    # 4. RazerHeadsetHelper.PickBetterHeadsetCandidate prefers live connected headset over dead endpoint placeholder
-    $hsType = $asm.GetType("RazerBatteryTray.RazerHeadsetHelper")
-    $mPickHs = $hsType.GetMethod("PickBetterHeadsetCandidate", $bfPubStatic)
-    Assert-True ($null -ne $mPickHs) "PickBetterHeadsetCandidate missing"
-    $hsDead = [Activator]::CreateInstance($infoType)
-    $hsDead.DeviceId = "RazerHeadset:1532:0555"; $hsDead.IsConnected = $false; $hsDead.IsSleeping = $true; $hsDead.BatteryPercent = -1
-    $hsLive = [Activator]::CreateInstance($infoType)
-    $hsLive.DeviceId = "RazerHeadset:1532:0555"; $hsLive.IsConnected = $true; $hsLive.IsSleeping = $false; $hsLive.BatteryPercent = 82
-    $picked = $mPickHs.Invoke($null, @($hsDead, $hsLive))
-    Assert-True ($picked.IsConnected -and $picked.BatteryPercent -eq 82) "Live headset endpoint beats dead endpoint"
-    $pickedKeep = $mPickHs.Invoke($null, @($hsLive, $hsDead))
-    Assert-True ($pickedKeep.IsConnected -and $pickedKeep.BatteryPercent -eq 82) "Dead headset endpoint cannot overwrite live"
 }
 
 Invoke-TestCase "Razer.WiredBatteryLessMouseNoFakeBatteryOrSleep" {

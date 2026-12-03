@@ -114,15 +114,6 @@ Invoke-TestCase "Periph.CorsairEndgameGearIroncatLeobogMoondrop" {
     Assert-True ([RazerBatteryTray.LeobogDeviceHelper]::IsSupportedDevice($lb)) "LEOBOG GM5 Pro 04F3:026F"
     Assert-True ([RazerBatteryTray.LeobogDeviceHelper]::IsVendorEndpoint($lb)) "LEOBOG 0x000A endpoint"
 
-    # MOONDROP GM-01 PRO
-    $tMoon = $asm.GetType("RazerBatteryTray.MoondropDeviceHelper", $true)
-    Assert-True ([bool]$tMoon.GetMethod("IsSupportedVidPid").Invoke($null, @(0x35D8, 0x0133))) "MOONDROP 35D8:0133"
-    Assert-True (-not [bool]$tMoon.GetMethod("IsSupportedVidPid").Invoke($null, @(0x35D8, 0x0134))) "Other MOONDROP rejected"
-    $mTx = [byte[]]$tMoon.GetMethod("BuildReadFrame").Invoke($null, @([byte]0x27))
-    Assert-True ($mTx.Length -eq 64 -and $mTx[0] -eq 0x4B -and $mTx[1] -eq 0x80 -and $mTx[2] -eq 0x27) "MOONDROP BuildReadFrame"
-    [byte[]]$mRx = New-Object byte[] 64; $mRx[0] = 0x4B; $mRx[1] = 0x80; $mRx[2] = 0x27; $mRx[3] = 6; $mRx[8] = 1; $mRx[9] = 0x5A
-    $mArgs = [object[]]@($mRx.PSObject.BaseObject, 64, 0)
-    Assert-True ([bool]$tMoon.GetMethod("TryParseBatteryResponse").Invoke($null, $mArgs) -and [int]$mArgs[2] -eq 90) "MOONDROP 90%"
 }
 
 Invoke-TestCase "Periph.GanssKeychronM6NuphyAndValkyrie" {

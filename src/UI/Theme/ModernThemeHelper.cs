@@ -186,60 +186,7 @@ namespace RazerBatteryTray
             float dim = Math.Min(bounds.Width, bounds.Height);
             float s = dim / 24.0f;
 
-            if (category == DeviceCategory.Headset)
-            {
-                using (Pen headPen = new Pen(Color.FromArgb(235, 240, 252), 1.8f * s))
-                {
-                    headPen.StartCap = LineCap.Round;
-                    headPen.EndCap = LineCap.Round;
-                    g.DrawArc(headPen, cx - 8.5f * s, cy - 8.5f * s, 17f * s, 17f * s, 180f, 180f);
-                }
-                using (SolidBrush cupBrush = new SolidBrush(accent))
-                using (Pen cupPen = new Pen(Color.FromArgb(220, 240, 255), 1.1f * s))
-                {
-                    RectangleF leftCup = new RectangleF(cx - 10.5f * s, cy - 1f * s, 4f * s, 8.5f * s);
-                    RectangleF rightCup = new RectangleF(cx + 6.5f * s, cy - 1f * s, 4f * s, 8.5f * s);
-                    int cupR = Math.Max(1, (int)(2 * s));
-                    using (GraphicsPath lp = GetRoundedRectangle(Rectangle.Round(leftCup), cupR))
-                    using (GraphicsPath rp = GetRoundedRectangle(Rectangle.Round(rightCup), cupR))
-                    {
-                        g.FillPath(cupBrush, lp);
-                        g.DrawPath(cupPen, lp);
-                        g.FillPath(cupBrush, rp);
-                        g.DrawPath(cupPen, rp);
-                    }
-                }
-                using (SolidBrush dotBrush = new SolidBrush(Color.FromArgb(220, 255, 255, 255)))
-                {
-                    g.FillEllipse(dotBrush, cx - 1.2f * s, cy + 2f * s, 2.4f * s, 2.4f * s);
-                }
-            }
-            else if (category == DeviceCategory.Earbuds)
-            {
-                using (SolidBrush earBg = new SolidBrush(Color.FromArgb(38, 44, 60)))
-                using (Pen earPen = new Pen(Color.FromArgb(210, 225, 250), 1.2f * s))
-                using (SolidBrush accBrush = new SolidBrush(accent))
-                {
-                    g.FillEllipse(earBg, cx - 8.5f * s, cy - 7f * s, 6.5f * s, 6.5f * s);
-                    g.DrawEllipse(earPen, cx - 8.5f * s, cy - 7f * s, 6.5f * s, 6.5f * s);
-                    using (GraphicsPath leftStem = GetRoundedRectangle(new Rectangle((int)(cx - 6.5f * s), (int)(cy - 2f * s), (int)(2.8f * s), (int)(8.5f * s)), (int)(1.2f * s)))
-                    {
-                        g.FillPath(earBg, leftStem);
-                        g.DrawPath(earPen, leftStem);
-                    }
-                    g.FillEllipse(accBrush, cx - 5.5f * s, cy + 4.5f * s, 1.8f * s, 1.8f * s);
-
-                    g.FillEllipse(earBg, cx + 2f * s, cy - 7f * s, 6.5f * s, 6.5f * s);
-                    g.DrawEllipse(earPen, cx + 2f * s, cy - 7f * s, 6.5f * s, 6.5f * s);
-                    using (GraphicsPath rightStem = GetRoundedRectangle(new Rectangle((int)(cx + 3.7f * s), (int)(cy - 2f * s), (int)(2.8f * s), (int)(8.5f * s)), (int)(1.2f * s)))
-                    {
-                        g.FillPath(earBg, rightStem);
-                        g.DrawPath(earPen, rightStem);
-                    }
-                    g.FillEllipse(accBrush, cx + 4.7f * s, cy + 4.5f * s, 1.8f * s, 1.8f * s);
-                }
-            }
-            else if (category == DeviceCategory.Keyboard)
+            if (category == DeviceCategory.Keyboard)
             {
                 Rectangle kbRect = new Rectangle((int)(cx - 9.5f * s), (int)(cy - 6.5f * s), (int)(19 * s), (int)(13 * s));
                 int kbR = Math.Max(1, (int)(3 * s));
@@ -271,70 +218,6 @@ namespace RazerBatteryTray
                 using (SolidBrush spaceBrush = new SolidBrush(accent))
                 {
                     g.FillRectangle(spaceBrush, cx - 5f * s, cy + 2.5f * s, 10f * s, 1.8f * s);
-                }
-            }
-            else if (category == DeviceCategory.Gamepad)
-            {
-                Rectangle gpRect = new Rectangle((int)(cx - 9.5f * s), (int)(cy - 6f * s), (int)(19 * s), (int)(12 * s));
-                int gpR = Math.Max(2, (int)(4 * s));
-                using (GraphicsPath gpPath = GetRoundedRectangle(gpRect, gpR))
-                {
-                    using (SolidBrush gpBg = new SolidBrush(Color.FromArgb(32, 38, 52)))
-                    {
-                        g.FillPath(gpBg, gpPath);
-                    }
-                    using (Pen gpBorder = new Pen(Color.FromArgb(170, 185, 210), 1.2f * s))
-                    {
-                        g.DrawPath(gpBorder, gpPath);
-                    }
-                }
-                using (SolidBrush dpad = new SolidBrush(Color.White))
-                {
-                    g.FillRectangle(dpad, cx - 6.2f * s, cy - 2.5f * s, 2f * s, 5.2f * s);
-                    g.FillRectangle(dpad, cx - 7.8f * s, cy - 0.9f * s, 5.2f * s, 2f * s);
-                }
-                using (SolidBrush btnBrush = new SolidBrush(accent))
-                {
-                    float bRad = 1.1f * s;
-                    g.FillEllipse(btnBrush, cx + 4.5f * s - bRad, cy - 2.5f * s - bRad, bRad * 2, bRad * 2);
-                    g.FillEllipse(btnBrush, cx + 6.7f * s - bRad, cy - 0.3f * s - bRad, bRad * 2, bRad * 2);
-                    g.FillEllipse(btnBrush, cx + 4.5f * s - bRad, cy + 1.9f * s - bRad, bRad * 2, bRad * 2);
-                    g.FillEllipse(btnBrush, cx + 2.3f * s - bRad, cy - 0.3f * s - bRad, bRad * 2, bRad * 2);
-                }
-                using (SolidBrush homeBrush = new SolidBrush(Color.FromArgb(235, 240, 255)))
-                {
-                    g.FillEllipse(homeBrush, cx - 1f * s, cy - 1f * s, 2f * s, 2f * s);
-                }
-            }
-            else if (category == DeviceCategory.Dongle)
-            {
-                RectangleF plugRect = new RectangleF(cx - 3.5f * s, cy - 8f * s, 7f * s, 4.5f * s);
-                using (SolidBrush plugBg = new SolidBrush(Color.FromArgb(180, 195, 215)))
-                using (Pen plugPen = new Pen(Color.FromArgb(230, 240, 255), 1.0f * s))
-                {
-                    g.FillRectangle(plugBg, plugRect);
-                    g.DrawRectangle(plugPen, plugRect.X, plugRect.Y, plugRect.Width, plugRect.Height);
-                }
-                Rectangle bodyRect = new Rectangle((int)(cx - 6f * s), (int)(cy - 3.5f * s), (int)(12 * s), (int)(11.5f * s));
-                int dongleR = Math.Max(1, (int)(3 * s));
-                using (GraphicsPath bodyPath = GetRoundedRectangle(bodyRect, dongleR))
-                {
-                    using (SolidBrush bodyBg = new SolidBrush(Color.FromArgb(32, 38, 52)))
-                    {
-                        g.FillPath(bodyBg, bodyPath);
-                    }
-                    using (Pen bodyBorder = new Pen(Color.FromArgb(170, 185, 210), 1.2f * s))
-                    {
-                        g.DrawPath(bodyBorder, bodyPath);
-                    }
-                }
-                using (SolidBrush ledBrush = new SolidBrush(accent))
-                {
-                    g.FillEllipse(ledBrush, cx - 1.5f * s, cy + 2f * s, 3f * s, 3f * s);
-                }
-                using (Pen wavePen = new Pen(Color.FromArgb(180, accent.R, accent.G, accent.B), 1.0f * s))
-                {
-                    g.DrawArc(wavePen, cx - 4f * s, cy - 0.5f * s, 8f * s, 8f * s, 200, 140);
                 }
             }
             else if (category == DeviceCategory.Generic)

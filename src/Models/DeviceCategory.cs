@@ -2,7 +2,7 @@
 // 模块名称: DeviceCategory.cs
 // 所属区域: Models (数据契约层)
 // 核心职责:
-//   定义系统支持的外设分类枚举（鼠标、键盘、耳机、手柄、接收器等）
+//   定义系统支持的外设分类枚举（3.0 只保留鼠标、键盘与未适配键鼠兜底 Generic）
 // 依赖关系: 无
 //
 // ⚠️ AI 维护准则 (AI MAINTENANCE DIRECTIVE - DO NOT REMOVE) ⚠️:
@@ -16,11 +16,7 @@ namespace RazerBatteryTray
     public enum DeviceCategory
     {
         Mouse,
-        Headset,
-        Gamepad,
         Keyboard,
-        Generic,
-        Earbuds,
-        Dongle
+        Generic
     }
 }

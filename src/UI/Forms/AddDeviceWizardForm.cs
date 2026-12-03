@@ -517,10 +517,7 @@ namespace RazerBatteryTray
             int iconY = cardRect.Y + (cardRect.Height - iconBoxSize) / 2;
             Rectangle iconRect = new Rectangle(iconX, iconY, iconBoxSize, iconBoxSize);
 
-            Color brandCol = item.Category == DeviceCategory.Headset || item.Category == DeviceCategory.Earbuds ? Color.FromArgb(90, 160, 255) :
-                             (item.Category == DeviceCategory.Keyboard ? Color.FromArgb(255, 170, 0) :
-                             (item.Category == DeviceCategory.Gamepad ? Color.FromArgb(180, 100, 255) : Color.FromArgb(0, 230, 118)));
-
+            Color brandCol = item.Category == DeviceCategory.Keyboard ? Color.FromArgb(255, 170, 0) : Color.FromArgb(0, 230, 118);
             using (var iconCircle = RoundedCard.GetRoundedRectangle(iconRect, iconBoxSize / 2))
             {
                 using (var ib = new SolidBrush(Color.FromArgb(35, brandCol.R, brandCol.G, brandCol.B))) g.FillPath(ib, iconCircle);
@@ -1229,10 +1226,6 @@ namespace RazerBatteryTray
                 txtCustomName.Text = !string.IsNullOrEmpty(item.CustomName) ? item.CustomName : item.OriginalName;
                 if (item.Category == DeviceCategory.Mouse) cmbCategory.SelectedIndex = 0;
                 else if (item.Category == DeviceCategory.Keyboard) cmbCategory.SelectedIndex = 1;
-                else if (item.Category == DeviceCategory.Headset) cmbCategory.SelectedIndex = 2;
-                else if (item.Category == DeviceCategory.Earbuds) cmbCategory.SelectedIndex = 3;
-                else if (item.Category == DeviceCategory.Gamepad) cmbCategory.SelectedIndex = 4;
-                else if (item.Category == DeviceCategory.Dongle) cmbCategory.SelectedIndex = 5;
                 else cmbCategory.SelectedIndex = 6;
 
                 if (already)
@@ -1285,11 +1278,7 @@ namespace RazerBatteryTray
                 {
                     case 0: item.Category = DeviceCategory.Mouse; break;
                     case 1: item.Category = DeviceCategory.Keyboard; break;
-                    case 2: item.Category = DeviceCategory.Headset; break;
-                    case 3: item.Category = DeviceCategory.Earbuds; break;
-                    case 4: item.Category = DeviceCategory.Gamepad; break;
-                    case 5: item.Category = DeviceCategory.Dongle; break;
-                    default: item.Category = DeviceCategory.Generic; break;
+                    case 2: case 3: case 4: case 5: item.Category = DeviceCategory.Generic; break;                    default: item.Category = DeviceCategory.Generic; break;
                 }
 
                 // Ensure canonical ID for Razer devices
@@ -1581,10 +1570,6 @@ namespace RazerBatteryTray
                     switch (it.Category)
                     {
                         case DeviceCategory.Keyboard: catStr = "Keyboard"; break;
-                        case DeviceCategory.Headset: catStr = "Headset"; break;
-                        case DeviceCategory.Earbuds: catStr = "Earbuds"; break;
-                        case DeviceCategory.Gamepad: catStr = "Gamepad"; break;
-                        case DeviceCategory.Dongle: catStr = "Dongle"; break;
                         case DeviceCategory.Generic: catStr = "Generic"; break;
                         default: catStr = "Mouse"; break;
                     }

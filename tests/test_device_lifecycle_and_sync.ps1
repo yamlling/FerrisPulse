@@ -61,13 +61,13 @@ Invoke-TestCase "1. 设备优先级持久库、隐藏/还原、类别用户覆�
         $audioKeys = @{}
         foreach ($d in $allDevices) {
             if ($d.DeviceId -eq $onlineId) { $targetCustom = $d }
-            if ($d.Category.ToString() -in @("Headset", "Earbuds") -and $d.Transport -like "*蓝牙*") {
+            if ($d.Category.ToString() -in @("Keyboard", "Generic") -and $d.Transport -like "*蓝牙*") {
                 $k = if ([string]::IsNullOrEmpty($d.OriginalName)) { $d.DeviceName } else { $d.OriginalName }
                 Assert-True (-not $audioKeys.ContainsKey($k)) "No duplicate BT audio card for $k"
                 $audioKeys[$k] = $true
             }
         }
-        Assert-True ($null -ne $targetCustom -and $targetCustom.Category.ToString() -eq "Headset") "User Category=Headset preserved over fallback"
+        Assert-True ($null -ne $targetCustom -and $targetCustom.Category.ToString() -eq "Keyboard") "User Category=Keyboard preserved over fallback"
 
         # GetAllKnownDevicesForPriority + FindPriorityIndex variants
         $listType = [System.Collections.Generic.List`1].MakeGenericType(@($tInfo))
@@ -106,7 +106,7 @@ Invoke-TestCase "3. 类别真值与隔离：Razer 无电池设备、MchoseMouse/
     $mCat = $tRz.GetMethod("GetRazerDeviceCategory", $BF)
     Assert-Equal "Mouse" ($mCat.Invoke($null, @(0x00C0, "Razer Viper V3 Pro")).ToString()) "0x00C0 Mouse"
     Assert-Equal "Keyboard" ($mCat.Invoke($null, @(0x026F, "Razer Huntsman V2")).ToString()) "0x026F Keyboard"
-    Assert-Equal "Headset" ($mCat.Invoke($null, @(0x00A5, "Razer Nommo V2 Pro")).ToString()) "0x00A5 Headset"
+    Assert-Equal "Generic" ($mCat.Invoke($null, @(0x00A5, "Razer Nommo V2 Pro")).ToString()) "0x00A5 音频外设归入 Generic"
 
     $mFb = $tRz.GetMethod("CreateFallbackDeviceInfo")
     $kbd = $mFb.Invoke($null, @("Razer:1532:026F", 0x026F, "Razer Huntsman V2", $false, $null))

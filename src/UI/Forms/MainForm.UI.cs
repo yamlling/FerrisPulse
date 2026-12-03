@@ -508,14 +508,6 @@ namespace RazerBatteryTray
             tileRapooDpi.Visible = false;
             cardPerformance.Controls.Add(tileRapooDpi);
 
-            tileHeadsetAudio = new HeadsetStatusTile();
-            tileHeadsetAudio.DpiScale = dpiScale;
-            tileHeadsetAudio.Location = new Point(cPad, (int)(38 * dpiScale));
-            tileHeadsetAudio.Size = new Size(secW, tileH);
-            tileHeadsetAudio.Title = "蓝牙音频连接";
-            tileHeadsetAudio.Footnote = "蓝牙音频已连接";
-            tileHeadsetAudio.Visible = false;
-            cardPerformance.Controls.Add(tileHeadsetAudio);
 
             // Gamepad Interactive Controls
             btnGamepadVibrate = new ModernButton();
@@ -530,7 +522,7 @@ namespace RazerBatteryTray
             btnGamepadVibrate.Cursor = Cursors.Hand;
             btnGamepadVibrate.Visible = false;
             btnGamepadVibrate.Click += (s, e) => {
-                XInputHelper.TriggerGamepadVibration(400);
+                // 3.0：手柄震动通道已剔除
             };
             cardPerformance.Controls.Add(btnGamepadVibrate);
 
@@ -666,7 +658,7 @@ namespace RazerBatteryTray
             btnAudioSetDefault.Cursor = Cursors.Hand;
             btnAudioSetDefault.Visible = false;
             btnAudioSetDefault.Click += (s, e) => {
-                AudioDeviceHelper.SetDefaultAudioDevice(selectedDevice != null ? (selectedDevice.CustomName ?? selectedDevice.DeviceName ?? "") : "");
+                // 3.0：音频默认设备切换已剔除
             };
             cardPerformance.Controls.Add(btnAudioSetDefault);
 
@@ -682,7 +674,7 @@ namespace RazerBatteryTray
             btnVolumeMixer.Cursor = Cursors.Hand;
             btnVolumeMixer.Visible = false;
             btnVolumeMixer.Click += (s, e) => {
-                AudioDeviceHelper.OpenVolumeMixer();
+                // 3.0：音量合成器入口已剔除
             };
             cardPerformance.Controls.Add(btnVolumeMixer);
 
@@ -2777,12 +2769,6 @@ namespace RazerBatteryTray
                     tileRapooDpi.Location = new Point(perfPad, (int)(38 * dpiScale));
                     tileRapooDpi.Size = new Size(perfSecW, (int)(74 * dpiScale));
                 }
-                if (tileHeadsetAudio != null)
-                {
-                    tileHeadsetAudio.DpiScale = dpiScale;
-                    tileHeadsetAudio.Location = new Point(perfPad, (int)(38 * dpiScale));
-                    tileHeadsetAudio.Size = new Size(perfSecW, (int)(74 * dpiScale));
-                }
                 if (hudThreeLocks != null)
                 {
                     hudThreeLocks.DpiScale = dpiScale;
@@ -3058,35 +3044,7 @@ namespace RazerBatteryTray
             int secW = (cardPerformance != null) ? (cardPerformance.ClientSize.Width - (int)(32 * dpiScale)) : (int)(422 * dpiScale);
             if (secW < 40) secW = (int)(422 * dpiScale);
 
-            if (info.Category == DeviceCategory.Gamepad)
-            {
-                if (tileRapooDpi != null)
-                {
-                    tileRapooDpi.Location = new Point(pad, (int)(38 * dpiScale));
-                    tileRapooDpi.Size = new Size(secW, (int)(68 * dpiScale));
-                }
-                int btnW = (secW - (int)(8 * dpiScale)) / 2;
-                int btnH = (int)(32 * dpiScale);
-                int btnY = (int)(116 * dpiScale);
-                if (btnGamepadVibrate != null) btnGamepadVibrate.SetBounds(pad, btnY, btnW, btnH);
-                if (btnGamepadJoyCpl != null) btnGamepadJoyCpl.SetBounds(pad + btnW + (int)(8 * dpiScale), btnY, btnW, btnH);
-            }
-            else if (info.Category == DeviceCategory.Headset || info.Category == DeviceCategory.Earbuds)
-            {
-                if (tileHeadsetAudio != null)
-                {
-                    tileHeadsetAudio.Location = new Point(pad, (int)(36 * dpiScale));
-                    tileHeadsetAudio.Size = new Size(secW, (int)(64 * dpiScale));
-                }
-                int btnW = (secW - (int)(8 * dpiScale)) / 2;
-                int btnH = (int)(32 * dpiScale);
-                int row1Y = (int)(110 * dpiScale);
-                int row2Y = (int)(150 * dpiScale);
-                if (btnAudioSetDefault != null) btnAudioSetDefault.SetBounds(pad, row1Y, btnW, btnH);
-                if (btnVolumeMixer != null) btnVolumeMixer.SetBounds(pad + btnW + (int)(8 * dpiScale), row1Y, btnW, btnH);
-                if (btnAudioSettings != null) btnAudioSettings.SetBounds(pad, row2Y, secW, btnH);
-            }
-            else if (info.Category == DeviceCategory.Keyboard)
+            if (info.Category == DeviceCategory.Keyboard)
             {
                 if (info.Brand == "NuPhy")
                 {
@@ -3115,14 +3073,6 @@ namespace RazerBatteryTray
                     if (btnKeyTestSpeed != null) btnKeyTestSpeed.SetBounds(pad + btnW + (int)(8 * dpiScale), row1Y, btnW, btnH);
                     if (btnKeyboardSettings != null) btnKeyboardSettings.SetBounds(pad, row2Y, secW, btnH);
                     ConfigureAtkLightingControl(info, secW, btnW, row2Y, btnH);
-                }
-            }
-            else if (info.Category == DeviceCategory.Dongle)
-            {
-                if (tileRapooDpi != null)
-                {
-                    tileRapooDpi.Location = new Point(pad, (int)(38 * dpiScale));
-                    tileRapooDpi.Size = new Size(secW, (int)(74 * dpiScale));
                 }
             }
             else if (!IsSelectedDeviceSupportingAutoGameRate())

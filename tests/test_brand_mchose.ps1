@@ -23,25 +23,6 @@ function Parse-HexBytes([string]$hex) {
 }
 
 Invoke-TestCase "Mchose.FlydigiAndKeyboardG87G75K99V3" {
-    # Flydigi APEX 6
-    $flyType = $asm.GetType("RazerBatteryTray.FlydigiDeviceHelper")
-    Assert-True ([bool]$flyType.GetMethod("IsSupportedVidPid", $bfPubStatic).Invoke($null, @(0x37D7, 0x2502))) "Flydigi 2502"
-    Assert-True ([bool]$flyType.GetMethod("IsSupportedVidPid", $bfPubStatic).Invoke($null, @(0x37D7, 0x2401))) "Flydigi 2401"
-    Assert-True (-not [bool]$flyType.GetMethod("IsSupportedVidPid", $bfPubStatic).Invoke($null, @(0x3837, 0x3033))) "Flydigi rejects Mchose"
-
-    $mFlyParse = $flyType.GetMethod("ParseInfo", $bfPubStatic)
-    function Invoke-Fly([int]$rawByte) {
-        [byte[]]$buf = New-Object byte[] 33
-        $buf[0] = 0x5A; $buf[1] = 0xA5; $buf[2] = 0x01; $buf[3] = 0x01; $buf[5] = 150; $buf[6] = 1; $buf[11] = [byte]$rawByte
-        $a = [object[]]@($buf.PSObject.BaseObject, 33, 0, $false, 0, 0)
-        $ok = [bool]$mFlyParse.Invoke($null, $a)
-        return [pscustomobject]@{ Ok = $ok; Batt = [int]$a[2]; Chg = [bool]$a[3]; Type = [int]$a[4] }
-    }
-    $f1 = Invoke-Fly 0x1A
-    Assert-True ($f1.Ok -and $f1.Batt -eq 100 -and $f1.Chg -and $f1.Type -eq 150) "Flydigi 100% charging"
-    $f2 = Invoke-Fly 0x03
-    Assert-True ($f2.Ok -and $f2.Batt -eq 60 -and !$f2.Chg) "Flydigi 60% discharging"
-
     # Mchose G87 V2 & K99 V3 wired/BLE + G75
     $mchType = $asm.GetType("RazerBatteryTray.MchoseDeviceHelper")
     Assert-True ([bool]$mchType.GetMethod("IsSupportedVidPid", $bfPubStatic).Invoke($null, @(0x3837, 0x3033))) "Mchose 3837:3033"
@@ -102,19 +83,6 @@ Invoke-TestCase "Mchose.G7GMouseAndV9TurboPlusHeadset" {
     $gArgs = [object[]]@($live65.PSObject.BaseObject, 65, 0, $false)
     Assert-True ([bool]$mG7Parse.Invoke($null, $gArgs) -and [int]$gArgs[2] -eq 42 -and [bool]$gArgs[3]) "G7 42% charging"
 
-    # V9 Turbo+ Headset + FDAS JSON contract
-    $adapterPath = Join-Path $root "examples\adapters\mchose_v9_turbo_plus.fp-adapter.json"
-    Assert-True (Test-Path $adapterPath) "mchose_v9_turbo_plus.fp-adapter.json exists"
-    $adapter = (Get-Content $adapterPath -Raw -Encoding UTF8) | ConvertFrom-Json
-    Assert-True ($adapter.fdasVersion -eq "2.0" -and $adapter.metadata.category -eq "Headset" -and $adapter.hardware.vendorId -eq "0x3837" -and $adapter.hardware.productId -eq "0x600A") "V9 Turbo+ FDAS adapter metadata"
-
-    $q = [RazerBatteryTray.MchoseHeadsetHelper]::BuildBatteryQuery()
-    Assert-True ($q.Length -eq 64 -and $q[0] -eq 0x55 -and $q[1] -eq 0x65 -and $q[2] -eq 0x01) "V9 Turbo+ BuildBatteryQuery"
-    $pct = -1
-    $healthy = Parse-HexBytes $adapter.capabilities.battery.sampleRxHex
-    Assert-True ([RazerBatteryTray.MchoseHeadsetHelper]::ParseBatteryResponse($healthy, 64, [ref]$pct) -and $pct -eq 100) "V9 Turbo+ healthy 100%"
-    $degraded = Parse-HexBytes $adapter.capabilities.battery.invalidSampleRxHex
-    Assert-True (-not [RazerBatteryTray.MchoseHeadsetHelper]::ParseBatteryResponse($degraded, 64, [ref]$pct) -and $pct -eq -1) "V9 Turbo+ degraded rejected"
 }
 
 Invoke-TestCase "Mchose.Mouse3837And4DProtocolUsbBleWired" {

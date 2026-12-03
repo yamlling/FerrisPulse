@@ -54,8 +54,7 @@ namespace RazerBatteryTray
                                 category = InferCategory(cfg.OriginalName);
                             }
                             if (category != DeviceCategory.Mouse &&
-                                category != DeviceCategory.Keyboard &&
-                                category != DeviceCategory.Gamepad) continue;
+                                category != DeviceCategory.Keyboard) continue;
                             if (string.IsNullOrEmpty(cfg.HardwareFingerprint)) continue;
 
                             MouseBatteryInfo info = new MouseBatteryInfo();
@@ -101,10 +100,11 @@ namespace RazerBatteryTray
         {
             if (string.IsNullOrEmpty(name)) return DeviceCategory.Generic;
             string lower = name.ToLowerInvariant();
+            // 3.0：手柄分支已剔除，未匹配键鼠特征的 BLE 设备一律 Generic（不参与扫描）
             if (lower.Contains("xbox") || lower.Contains("controller") || lower.Contains("gamepad") ||
                 lower.Contains("dualsense") || lower.Contains("dualshock") || lower.Contains("手柄"))
             {
-                return DeviceCategory.Gamepad;
+                return DeviceCategory.Generic;
             }
             if (lower.Contains("keyboard") || lower.Contains("键盘") || lower.Contains("kzzi") ||
                 lower.Contains("k75") || lower.Contains("keychron") || lower.Contains("aula") ||

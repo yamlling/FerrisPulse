@@ -142,7 +142,7 @@ namespace RazerBatteryTray
             info.HardwareId = info.HardwareFingerprint;
             info.Brand = "ASUS";
             info.DeviceName = keyboard ? "ROG STRIX SCOPE II RX" : "ROG PELTA";
-            info.Category = keyboard ? DeviceCategory.Keyboard : DeviceCategory.Headset;
+            info.Category = keyboard ? DeviceCategory.Keyboard : DeviceCategory.Mouse;
             info.Transport = (keyboard || isPeltaUsb) ? "USB 有线" : "2.4G 无线";
             info.IsConnected = keyboard || isPeltaUsb || ready || battery >= 0;
             info.IsSleeping = !keyboard && !isPeltaUsb && !ready && battery >= 0;
@@ -379,7 +379,7 @@ namespace RazerBatteryTray
         public static bool MergeLegacyKeyboardConfig(List<MouseBatteryInfo> devices, CustomDeviceConfig cfg)
         {
             if (devices == null || cfg == null ||
-                (cfg.Category != DeviceCategory.Dongle && cfg.Category != DeviceCategory.Generic && cfg.Category != DeviceCategory.Keyboard)) return false;
+                (cfg.Category != DeviceCategory.Generic && cfg.Category != DeviceCategory.Keyboard)) return false;
             if (!string.Equals(cfg.DeviceId, "HID:0B05:1ACE", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(cfg.DeviceId, "Gaming:0B05:1ACE", StringComparison.OrdinalIgnoreCase)) return false;
             List<MouseBatteryInfo> matches = devices.FindAll(delegate(MouseBatteryInfo d)

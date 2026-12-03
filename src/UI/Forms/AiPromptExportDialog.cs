@@ -55,10 +55,6 @@ namespace RazerBatteryTray
         {
             DeviceCategory.Mouse,
             DeviceCategory.Keyboard,
-            DeviceCategory.Headset,
-            DeviceCategory.Earbuds,
-            DeviceCategory.Gamepad,
-            DeviceCategory.Dongle,
             DeviceCategory.Generic
         };
 

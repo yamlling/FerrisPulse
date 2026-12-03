@@ -337,10 +337,6 @@ namespace RazerBatteryTray
                 string catStr = ExtractJsonString(jsonText, "category");
                 def.Category = DeviceCategory.Mouse;
                 if (catStr.Equals("Keyboard", StringComparison.OrdinalIgnoreCase)) def.Category = DeviceCategory.Keyboard;
-                else if (catStr.Equals("Headset", StringComparison.OrdinalIgnoreCase)) def.Category = DeviceCategory.Headset;
-                else if (catStr.Equals("Earbuds", StringComparison.OrdinalIgnoreCase)) def.Category = DeviceCategory.Earbuds;
-                else if (catStr.Equals("Gamepad", StringComparison.OrdinalIgnoreCase)) def.Category = DeviceCategory.Gamepad;
-                else if (catStr.Equals("Dongle", StringComparison.OrdinalIgnoreCase)) def.Category = DeviceCategory.Dongle;
                 else if (catStr.Equals("Generic", StringComparison.OrdinalIgnoreCase)) def.Category = DeviceCategory.Generic;
 
                 string vidStr = ExtractJsonString(jsonText, "vendorId");

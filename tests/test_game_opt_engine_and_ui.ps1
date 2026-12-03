@@ -88,7 +88,7 @@ Invoke-TestCase "2. 品牌支持矩阵、FDAS 合并、动态切档、音效缓�
         $fdasMouse.Capabilities.SupportsPollingRate = $true; $fdasMouse.SupportedPollingRates = [int[]]@(125, 1000, 8000)
         Assert-True ([bool]$mSupp.Invoke($form, @($fdasMouse))) "FDAS mouse supported"
 
-        foreach ($cat in @("Keyboard", "Headset")) {
+        foreach ($cat in @("Keyboard", "Mouse")) {
             $nm = [Activator]::CreateInstance($tInfo); $nm.Brand = "NuPhy"; $nm.Category = [Enum]::Parse($tCat, $cat)
             Assert-True (-not [bool]$mSupp.Invoke($form, @($nm))) "$cat excluded from game opt"
         }

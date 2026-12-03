@@ -1219,21 +1219,11 @@ namespace RazerBatteryTray
 
                 string lower = name.ToLowerInvariant();
 
-                if (lower.Contains("xbox") || lower.Contains("controller") || lower.Contains("gamepad") || lower.Contains("dualsense") || lower.Contains("joy-con") || lower.Contains("手柄"))
-
-                    cat = DeviceCategory.Gamepad;
-
-                else if (lower.Contains("buds") || lower.Contains("airpod") || lower.Contains("freebuds") || lower.Contains("earbud") || lower.Contains("入耳"))
-
-                    cat = DeviceCategory.Earbuds;
-
-                else if (lower.Contains("head") || lower.Contains("ear") || lower.Contains("audio") || lower.Contains("free") || lower.Contains("耳机") || lower.Contains("头戴"))
-
-                    cat = DeviceCategory.Headset;
-
-                else if (lower.Contains("mouse") || lower.Contains("鼠标"))
+                if (lower.Contains("mouse") || lower.Contains("鼠标"))
 
                     cat = DeviceCategory.Mouse;
+
+
 
                 else if (lower.Contains("keyboard") || lower.Contains("键盘") || lower.Contains("nuphy") || lower.Contains("keychron") || lower.Contains("halo") || lower.Contains("air75") || lower.Contains("air96") || lower.Contains("air60") || lower.Contains("wh80") || lower.Contains("wave75") || lower.Contains("wave 75") || lower.Contains("kzzi") || lower.Contains("k75") || lower.Contains("kb"))
 
@@ -1281,49 +1271,6 @@ namespace RazerBatteryTray
 
                 var cur = result[i];
 
-                if (cur.Category == DeviceCategory.Earbuds || cur.Category == DeviceCategory.Headset)
-
-                {
-
-                    string key = (cur.OriginalName ?? cur.CustomName ?? "").Trim();
-
-                    if (!string.IsNullOrEmpty(key))
-
-                    {
-
-                        if (seenAudioNames.Contains(key))
-
-                        {
-
-                            int existingIdx = deduped.FindIndex(delegate(CustomDeviceConfig x) {
-
-                                return string.Equals(x.OriginalName ?? x.CustomName, key, StringComparison.OrdinalIgnoreCase);
-
-                            });
-
-                            if (existingIdx >= 0)
-
-                            {
-
-                                if (cur.CachedBattery > 0 && deduped[existingIdx].CachedBattery <= 0)
-
-                                {
-
-                                    deduped[existingIdx] = cur;
-
-                                }
-
-                            }
-
-                            continue;
-
-                        }
-
-                        seenAudioNames.Add(key);
-
-                    }
-
-                }
 
                 deduped.Add(cur);
 

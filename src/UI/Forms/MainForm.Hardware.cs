@@ -2571,7 +2571,7 @@ namespace RazerBatteryTray
                                     lastInfo.BatteryPercent >= 100 && !lastInfo.IsCharging;
             bool chargingLike = lastInfo.IsCharging || isKeyboardWired || isNuphyFullFloat;
 
-            string brandTag = lastInfo.Brand == "Rapoo" ? "雷柏" : (lastInfo.Brand == "VGN" ? "VGN" : (lastInfo.Brand == "Razer" ? "雷蛇" : (lastInfo.Brand == "NuPhy" ? "NuPhy" : (lastInfo.Category == DeviceCategory.Headset ? "耳机" : (lastInfo.Category == DeviceCategory.Gamepad ? "手柄" : (lastInfo.Category == DeviceCategory.Keyboard ? "键盘" : "外设"))))));
+            string brandTag = lastInfo.Brand == "Rapoo" ? "雷柏" : (lastInfo.Brand == "VGN" ? "VGN" : (lastInfo.Brand == "Razer" ? "雷蛇" : (lastInfo.Brand == "NuPhy" ? "NuPhy" : (lastInfo.Category == DeviceCategory.Keyboard ? "键盘" : "外设"))));
             string dpiPart = (lastInfo.Category != DeviceCategory.Keyboard && lastInfo.Dpi > 0) ? (" · " + lastInfo.Dpi + " DPI") : "";
             string ratePart = (lastInfo.Category != DeviceCategory.Keyboard && lastInfo.PollingRate > 0) ? (" · " + lastInfo.PollingRate + "Hz") : "";
             string chgPart = lastInfo.IsSleeping ? "休眠待机" : (lastInfo.IsCharging ? "充电中" : "电池供电");
@@ -2957,7 +2957,7 @@ namespace RazerBatteryTray
 
             HideNuphyControls();
 
-            if (tileHeadsetAudio != null) tileHeadsetAudio.Visible = false;
+
             if (tileRapooDpi != null) tileRapooDpi.Visible = false;
             if (btnDpiManage != null) btnDpiManage.Visible = false;
             if (btnRateManage != null) btnRateManage.Visible = false;
@@ -2973,11 +2973,9 @@ namespace RazerBatteryTray
             if (btnAudioSettings != null) btnAudioSettings.Visible = false;
             if (btnMouseRateTest != null) btnMouseRateTest.Visible = false;
 
-            bool isGamepad = (info.Category == DeviceCategory.Gamepad);
-            bool isHeadset = (info.Category == DeviceCategory.Headset || info.Category == DeviceCategory.Earbuds);
-            bool isKeyboard = (info.Category == DeviceCategory.Keyboard);
-            bool isDongle = (info.Category == DeviceCategory.Dongle);
-            bool isRapoo = (info.Brand == "Rapoo" || info.Brand == "雷柏");
+            bool isGamepad = false;
+            bool isDongle = false;
+            bool isKeyboard = (info.Category == DeviceCategory.Keyboard);            bool isRapoo = (info.Brand == "Rapoo" || info.Brand == "雷柏");
 
             bool isFdasDevice = (info != null && info.DeviceId != null && FdasRuntimeHelper.IsFdasDevice(info.DeviceId));
             bool isFdasMouse = (info != null && FdasRuntimeHelper.IsFdasMouse(info));
@@ -3061,71 +3059,6 @@ namespace RazerBatteryTray
                 {
                     btnGamepadJoyCpl.Visible = true;
                     btnGamepadJoyCpl.SetBounds((int)(16 * dpiScale) + btnW + (int)(8 * dpiScale), btnY, btnW, btnH);
-                }
-
-                if (dpiMenu != null) dpiMenu.Visible = false;
-                if (rateMenu != null) rateMenu.Visible = false;
-            }
-            else if (isHeadset)
-            {
-                AdjustPerformanceCardHeight((int)(196 * dpiScale));
-                if (lblPerfTitle != null)
-                {
-                    lblPerfTitle.Text = (info.Category == DeviceCategory.Earbuds) ? "入耳式无线耳机 · 音频控制台" : "无线耳机 · 音频控制台";
-                }
-
-                // Hide Razer interactive controls
-                if (lblDpiTitle != null) lblDpiTitle.Visible = false;
-                if (btnDpiManage != null) btnDpiManage.Visible = false;
-                if (btnDpiStages != null)
-                {
-                    for (int i = 0; i < btnDpiStages.Length; i++)
-                    {
-                        if (btnDpiStages[i] != null) btnDpiStages[i].Visible = false;
-                    }
-                }
-                if (lblRateTitle != null) lblRateTitle.Visible = false;
-                if (btnRates != null)
-                {
-                    for (int i = 0; i < btnRates.Length; i++)
-                    {
-                        if (btnRates[i] != null) btnRates[i].Visible = false;
-                    }
-                }
-
-                // Show Headset Audio Tile
-                if (tileHeadsetAudio != null)
-                {
-                    tileHeadsetAudio.Visible = true;
-                    tileHeadsetAudio.Size = new Size(secW, (int)(64 * dpiScale));
-                    tileHeadsetAudio.Location = new Point((int)(16 * dpiScale), (int)(36 * dpiScale));
-                    tileHeadsetAudio.AccentColor = brandAccent;
-                    tileHeadsetAudio.Title = (info.Category == DeviceCategory.Earbuds) ? "TWS 入耳式无线耳机" : "无线音频设备";
-                    tileHeadsetAudio.StatusText = info.IsConnected ? (info.BatteryPercent >= 0 ? string.Format("已连接 · 剩余电量 {0}%", info.BatteryPercent) : "已连接就绪") : "已离线 / 未连接";
-                    tileHeadsetAudio.Footnote = string.Format("连接方式: {0}", info.Transport ?? "蓝牙");
-                    UpdatePulseExploreTile(info);
-                    tileHeadsetAudio.Invalidate();
-                }
-
-                int btnW = (secW - (int)(8 * dpiScale)) / 2;
-                int btnH = (int)(32 * dpiScale);
-                int row1Y = (int)(110 * dpiScale);
-                int row2Y = (int)(150 * dpiScale);
-
-                if (btnAudioSetDefault != null)
-                {
-                    btnAudioSetDefault.Visible = true;
-                    btnAudioSetDefault.SetBounds((int)(16 * dpiScale), row1Y, btnW, btnH);
-                }
-                if (btnVolumeMixer != null)
-                {
-                    btnVolumeMixer.Visible = true;
-                    btnVolumeMixer.SetBounds((int)(16 * dpiScale) + btnW + (int)(8 * dpiScale), row1Y, btnW, btnH);
-                }
-                if (btnAudioSettings != null)
-                {
-                    btnAudioSettings.Visible = true;
-                    btnAudioSettings.SetBounds((int)(16 * dpiScale), row2Y, secW, btnH);
                 }
 
                 if (dpiMenu != null) dpiMenu.Visible = false;

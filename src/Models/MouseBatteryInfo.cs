@@ -85,7 +85,6 @@ namespace RazerBatteryTray
         // 三态回报率可写能力位：null=未探测/未知（绝不误伤）, true=固件支持写入, false=固件拒绝（如 G304 等低阶 LightSpeed 鼠标）
         public bool? SupportsPollingRateWrite { get; set; }
         public string CustomTooltip { get; set; }
-        public SonyPulseExploreState PulseExploreState { get; set; }
         public bool IsPrimary { get; set; }
 
         public static bool IsDefaultGenericName(string name)
@@ -138,11 +137,8 @@ namespace RazerBatteryTray
         {
             switch (cat)
                 {
-                    case DeviceCategory.Headset: return "🎧";
-                    case DeviceCategory.Earbuds: return "🦻";
-                    case DeviceCategory.Gamepad: return "🎮";
+
                     case DeviceCategory.Keyboard: return "⌨️";
-                    case DeviceCategory.Dongle: return "📡";
                     case DeviceCategory.Generic: return "🔌";
                     default: return "🖱️";
                 }
@@ -163,10 +159,6 @@ namespace RazerBatteryTray
                 if (Brand == "HyperX" || Brand == "极度未知") return Color.FromArgb(226, 0, 43);
                 if (Brand == "Edifier" || Brand == "漫步者") return Color.FromArgb(0, 140, 255);
                 if (Brand == "MOONDROP" || Brand == "水月雨") return Color.FromArgb(120, 200, 255);
-                if (Category == DeviceCategory.Headset) return Color.FromArgb(90, 160, 255);
-                if (Category == DeviceCategory.Earbuds) return Color.FromArgb(179, 136, 255);
-                if (Category == DeviceCategory.Gamepad) return Color.FromArgb(192, 132, 252);
-                if (Category == DeviceCategory.Dongle) return Color.FromArgb(255, 183, 77);
                 if (Category == DeviceCategory.Generic) return Color.FromArgb(144, 164, 174);
                 if (Brand == "Apple") return Color.FromArgb(200, 200, 205);
                 if (Brand == "Beats") return Color.FromArgb(226, 35, 26);
@@ -240,10 +232,7 @@ namespace RazerBatteryTray
             {
                 case DeviceCategory.Mouse: return "鼠标";
                 case DeviceCategory.Keyboard: return "键盘";
-                case DeviceCategory.Headset: return "头戴式耳机";
-                case DeviceCategory.Earbuds: return "入耳式耳机";
-                case DeviceCategory.Gamepad: return "游戏手柄";
-                case DeviceCategory.Dongle: return "接收器 / 拓展坞";
+
                 case DeviceCategory.Generic: return "其它通用外设";
                 default: return "外设";
             }
@@ -258,29 +247,6 @@ namespace RazerBatteryTray
                     return CustomName;
                 }
 
-                if (Category == DeviceCategory.Headset || Category == DeviceCategory.Earbuds)
-                {
-                    if (DeviceName != null)
-                    {
-                        string dn = DeviceName.Replace(" ", "");
-                        if (dn.IndexOf("INZONE", StringComparison.OrdinalIgnoreCase) >= 0) return "INZONE Buds";
-                        if (dn.IndexOf("Buds4Pro", StringComparison.OrdinalIgnoreCase) >= 0) return "Buds4 Pro";
-                        if (dn.IndexOf("Buds3Pro", StringComparison.OrdinalIgnoreCase) >= 0) return "Buds3 Pro";
-                        if (dn.IndexOf("Buds", StringComparison.OrdinalIgnoreCase) >= 0) return "无线耳机";
-                    }
-                    return DeviceName ?? (Category == DeviceCategory.Earbuds ? "入耳式耳机" : "头戴式耳机");
-                }
-
-                if (Category == DeviceCategory.Gamepad)
-                {
-                    if (DeviceName != null)
-                    {
-                        if (DeviceName.Contains("Xbox")) return "Xbox 手柄";
-                        if (DeviceName.Contains("DualSense")) return "PS5 手柄";
-                        if (DeviceName.Contains("DualShock")) return "PS4 手柄";
-                    }
-                    return DeviceName ?? "无线手柄";
-                }
 
                 if (Brand == "NuPhy" || Category == DeviceCategory.Keyboard)
                 {

@@ -16,13 +16,13 @@ $tScale = $asm.GetType("RazerBatteryTray.DpiScaleHelper", $true)
 
 Invoke-TestCase "1. 自定义名称 CustomName 与 DisplayName/FriendlyShortName 契约" {
     $d1 = [Activator]::CreateInstance($tInfo)
-    $d1.Category = [Enum]::Parse($tCat, "Earbuds"); $d1.DeviceName = "Buds 4 Pro"; $d1.CustomName = "鹏飞的buds4pro"
-    Assert-Equal "鹏飞的buds4pro" $d1.DisplayName "Custom DisplayName"
-    Assert-Equal "鹏飞的buds4pro" $d1.FriendlyShortName "Custom FriendlyShortName"
+    $d1.Category = [Enum]::Parse($tCat, "Mouse"); $d1.DeviceName = "Viper V3 Pro"; $d1.CustomName = "鹏飞的viper"
+    Assert-Equal "鹏飞的viper" $d1.DisplayName "Custom DisplayName"
+    Assert-Equal "鹏飞的viper" $d1.FriendlyShortName "Custom FriendlyShortName"
 
     $d3 = [Activator]::CreateInstance($tInfo)
-    $d3.Category = [Enum]::Parse($tCat, "Earbuds"); $d3.DeviceName = "Buds4 Pro"; $d3.CustomName = $null
-    Assert-Equal "Buds4 Pro" $d3.DisplayName "Fallback DisplayName"
+    $d3.Category = [Enum]::Parse($tCat, "Mouse"); $d3.DeviceName = "Viper V3 Pro"; $d3.CustomName = $null
+    Assert-Equal "Viper V3 Pro" $d3.DisplayName "Fallback DisplayName"
 }
 
 Invoke-TestCase "2. 托盘低电量优先 (<=30%) 与 DevicePriorityForm 开关联动" {
@@ -451,7 +451,7 @@ Invoke-TestCase "6. 耳机页零泄露鼠标齿轮、Per-Monitor V2 清晰感知
         $null = ([System.Windows.Forms.Form]$form).Handle
         $earbuds = [Activator]::CreateInstance($tInfo)
         $earbuds.DeviceId = "BT:Audio:Buds4Pro"; $earbuds.Brand = "Xiaomi"; $earbuds.DeviceName = "Buds4 Pro"
-        $earbuds.Category = [Enum]::Parse($tCat, "Earbuds"); $earbuds.IsConnected = $false; $earbuds.BatteryPercent = 67
+        $earbuds.Category = [Enum]::Parse($tCat, "Generic"); $earbuds.IsConnected = $false; $earbuds.BatteryPercent = 67
         $tMain.GetField("selectedDevice", $BF).SetValue($form, $earbuds)
         $tMain.GetMethod("UpdatePerformanceSection", $BF).Invoke($form, @($earbuds, [System.Drawing.Color]::MediumPurple)) | Out-Null
         $tMain.GetField("dpiScale", $BF).SetValue($form, [float]0.90)
@@ -478,7 +478,7 @@ Invoke-TestCase "6. 耳机页零泄露鼠标齿轮、Per-Monitor V2 清晰感知
             $activeList.Add($earbuds)
             $xbox = [Activator]::CreateInstance($tInfo)
             $xbox.DeviceId = "BT:Gamepad:Xbox"; $xbox.DeviceName = "Xbox Wireless Controller"
-            $xbox.Category = [Enum]::Parse($tCat, "Gamepad"); $xbox.IsConnected = $false; $xbox.BatteryPercent = 61
+            $xbox.Category = [Enum]::Parse($tCat, "Generic"); $xbox.IsConnected = $false; $xbox.BatteryPercent = 61
             $activeList.Add($xbox)
 
             $expectedLibCount = [RazerBatteryTray.DeviceManager]::GetAllKnownDevicesForPriority($activeList).Count

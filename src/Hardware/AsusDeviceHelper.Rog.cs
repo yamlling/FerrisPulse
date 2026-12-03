@@ -241,19 +241,7 @@ namespace RazerBatteryTray
             info.Capabilities.SupportsPollingRate = false;
             info.Capabilities.SupportsHardwareDpiMonitor = false;
 
-            if (pid == DeltaIIPid)
-            {
-                info.DeviceName = "ROG DELTA II (2.4GHz)";
-                info.Category = DeviceCategory.Headset;
-                info.Transport = "2.4G 无线";
-                info.IsDonglePresent = true;
-                info.IsConnected = ready || battery >= 0;
-                info.IsSleeping = !ready && battery >= 0;
-                info.IsCharging = ready && charging;
-                info.Capabilities.SupportsBattery = true;
-                info.CustomTooltip = !ready ? "接收器在位；耳机状态未确认，显示最后真实电量" : null;
-            }
-            else if (pid == Azoth96HeWiredPid)
+            if (pid == Azoth96HeWiredPid)
             {
                 info.DeviceName = "ROG AZOTH 96 HE";
                 info.Category = DeviceCategory.Keyboard;

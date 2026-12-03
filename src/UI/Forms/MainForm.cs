@@ -861,8 +861,6 @@ namespace RazerBatteryTray
 
         private ModernButton btnTopAbout;
 
-        private HeadsetStatusTile tileHeadsetAudio;
-
         private ToolTip toolTipTop;
 
         private StatusPill badgePrimary;
@@ -1007,12 +1005,6 @@ namespace RazerBatteryTray
 
 
             LogitechDeviceHelper.LoadHardwareCache();
-
-            HyperXDeviceHelper.LoadHardwareCache();
-
-            SteelSeriesDeviceHelper.LoadHardwareCache();
-
-            CorsairDeviceHelper.LoadHardwareCache();
 
             CorsairDeviceHelper.LoadMouseHardwareCache();
 
@@ -2401,11 +2393,7 @@ var gameRateVal = key.GetValue("GameTargetPollingRate");
             int baseCard2H = 148;
             if (dev != null)
             {
-                if (dev.Category == DeviceCategory.Gamepad) baseCard2H = 168;
-                else if (dev.Category == DeviceCategory.Headset || dev.Category == DeviceCategory.Earbuds) baseCard2H = 196;
-                else if (dev.Category == DeviceCategory.Keyboard) baseCard2H = (dev.Brand == "NuPhy") ? 196 : 228;
-                else if (dev.Category == DeviceCategory.Dongle) baseCard2H = 120;
-                else if (IsSelectedDeviceSupportingAutoGameRate())
+                if (IsSelectedDeviceSupportingAutoGameRate())
                 {
                     baseCard2H = (autoGameRateEnabled || autoGameDpiEnabled) ? 255 : 148;
                 }
