@@ -17,6 +17,15 @@ using System.Collections.Generic;
 
 namespace RazerBatteryTray
 {
+    /// <summary>扫描探针契约：每个品牌一个探针（3.0 迁移点，报文仍由品牌 helper 负责）。</summary>
+    public interface IHardwareProbe
+    {
+        string Name { get; }
+        DeviceCategory Category { get; }
+        int TimeoutMs { get; }
+        List<MouseBatteryInfo> Probe(ScanContext ctx);
+    }
+
     public sealed class ScanContext
     {
         public int Generation;
