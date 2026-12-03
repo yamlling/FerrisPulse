@@ -1663,6 +1663,34 @@ namespace RazerBatteryTray
             Interlocked.Exchange(ref coreScanInvocationCount, 0);
         }
 
+
+
+        /// <summary>[B5 / P1b] 负结果节流包装：空结果登记 30s，命中窗口直接短路。</summary>
+        private static List<MouseBatteryInfo> RunThrottledProbe(ScanTimer timer, string name, Func<List<MouseBatteryInfo>> body)
+        {
+            if (ProbeThrottle.ShouldSkip(name)) return new List<MouseBatteryInfo>();
+            List<MouseBatteryInfo> list = null;
+            try { list = timer.Time(name, body); } catch { list = null; }
+            ProbeThrottle.RecordResult(name, list == null || list.Count == 0, ProbeThrottle.DefaultTtlMs);
+            return list ?? new List<MouseBatteryInfo>();
+        }
+
+        /// <summary>[B5 / P1b] 单体探针的负结果节流包装。</summary>
+        private static MouseBatteryInfo RunThrottledSingle(ScanTimer timer, string name, Func<MouseBatteryInfo> body)
+        {
+            if (ProbeThrottle.ShouldSkip(name)) return null;
+            MouseBatteryInfo dev = null;
+            try { dev = timer.Time(name, body); } catch { dev = null; }
+            ProbeThrottle.RecordResult(name, dev == null, ProbeThrottle.DefaultTtlMs);
+            return dev;
+        }
+
+        /// <summary>[B5] 设备插拔后立即解除负结果节流。</summary>
+        public static void ResetProbeThrottle()
+        {
+            ProbeThrottle.Reset();
+        }
+
         private static List<MouseBatteryInfo> QueryAllDevicesCore()
         {
             Interlocked.Increment(ref coreScanInvocationCount);
@@ -1682,7 +1710,7 @@ namespace RazerBatteryTray
             // 1. Query Razer
             try
             {
-                var razerList = scanTimer.Time("Razer", RazerDeviceHelper.QueryAllRazerDevices);
+                var razerList = RunThrottledProbe(scanTimer, "Razer", RazerDeviceHelper.QueryAllRazerDevices);
                 if (razerList != null && razerList.Count > 0)
                 {
                     foreach (var rz in razerList)
@@ -1702,7 +1730,7 @@ namespace RazerBatteryTray
             // GS3108T-PRO: identify by product string AND descriptor, never Apple VID alone.
             try
             {
-                var ganss = scanTimer.Time("Ganss", GanssDeviceHelper.QueryDevice);
+                var ganss = RunThrottledSingle(scanTimer, "Ganss", GanssDeviceHelper.QueryDevice);
                 if (ganss != null) list.Add(ganss);
             }
             catch { }
@@ -1722,7 +1750,7 @@ namespace RazerBatteryTray
             // 2. Query Rapoo
             try
             {
-                var rapoo = scanTimer.Time("Rapoo", RapooDeviceHelper.QueryRapooDeviceInfo);
+                var rapoo = RunThrottledSingle(scanTimer, "Rapoo", RapooDeviceHelper.QueryRapooDeviceInfo);
                 if (rapoo != null && (rapoo.IsConnected || rapoo.IsDonglePresent))
                 {
                     rapoo.Category = DeviceCategory.Mouse;
@@ -1752,7 +1780,7 @@ namespace RazerBatteryTray
             // 2.1 Query Rapoo VT-series 2.4G receiver 24AE:1851 (0xBA protocol, no feature endpoint)
             try
             {
-                var rapooVt = scanTimer.Time("RapooVT", RapooVt1851DeviceHelper.QueryDevice);
+                var rapooVt = RunThrottledSingle(scanTimer, "RapooVT", RapooVt1851DeviceHelper.QueryDevice);
                 if (rapooVt != null)
                 {
                     rapooVt.Category = DeviceCategory.Mouse;
@@ -1797,7 +1825,7 @@ namespace RazerBatteryTray
             // 2.5 Query VGN
             try
             {
-                var vgn = scanTimer.Time("Vgn", VgnDeviceHelper.QueryVgnDeviceInfo);
+                var vgn = RunThrottledSingle(scanTimer, "Vgn", VgnDeviceHelper.QueryVgnDeviceInfo);
                 if (vgn != null && (vgn.IsConnected || vgn.IsDonglePresent))
                 {
                     vgn.Category = DeviceCategory.Mouse;
@@ -1851,7 +1879,7 @@ namespace RazerBatteryTray
             // 2.7 Query Logitech (Lightspeed, Unifying, Nano, Wired)
             try
             {
-                var logiDevices = scanTimer.Time("Logitech", LogitechDeviceHelper.QueryAllLogitechDevices);
+                var logiDevices = RunThrottledProbe(scanTimer, "Logitech", LogitechDeviceHelper.QueryAllLogitechDevices);
                 if (logiDevices != null && logiDevices.Count > 0)
                 {
                     foreach (var dev in logiDevices)
@@ -1937,7 +1965,7 @@ namespace RazerBatteryTray
             // 2.9 Query Universal Gaming Devices (OpenMouse & All-in-One: Lamzu, Vaxee, WLmouse, Pulsar, ATK/VXE, Attack Shark, etc.)
             try
             {
-                var gamingDevices = scanTimer.Time("UniversalGaming", UniversalGamingDeviceHelper.QueryAllGamingDevices);
+                var gamingDevices = RunThrottledProbe(scanTimer, "UniversalGaming", UniversalGamingDeviceHelper.QueryAllGamingDevices);
                 if (gamingDevices != null && gamingDevices.Count > 0)
                 {
                     foreach (var dev in gamingDevices)
@@ -2009,7 +2037,7 @@ namespace RazerBatteryTray
             // 2.96 Query MCHOSE (G87 V2 tri-mode mechanical keyboard + CompX 公版 0xFA09 键盘族)
             try
             {
-                var mchoseDevices = scanTimer.Time("Mchose", MchoseDeviceHelper.QueryAllMchoseDevices);
+                var mchoseDevices = RunThrottledProbe(scanTimer, "Mchose", MchoseDeviceHelper.QueryAllMchoseDevices);
                 if (mchoseDevices != null && mchoseDevices.Count > 0)
                 {
                     foreach (var dev in mchoseDevices)
@@ -2045,7 +2073,7 @@ namespace RazerBatteryTray
             // 2.965 Query MCHOSE Mouse (A5 V2 Ultra tri-mode gaming mouse)
             try
             {
-                var mchoseMice = scanTimer.Time("MchoseMouse", MchoseMouseHelper.QueryAllMchoseMice);
+                var mchoseMice = RunThrottledProbe(scanTimer, "MchoseMouse", MchoseMouseHelper.QueryAllMchoseMice);
                 if (mchoseMice != null && mchoseMice.Count > 0)
                 {
                     foreach (var dev in mchoseMice)
@@ -2081,7 +2109,7 @@ namespace RazerBatteryTray
             // 2.965 Query KZZI (K75 tri-mode keyboard, CompX 3554:FA09 shared PID)
             try
             {
-                var kzzi = scanTimer.Time("Kzzi", KzziDeviceHelper.QueryKzziDevice);
+                var kzzi = RunThrottledSingle(scanTimer, "Kzzi", KzziDeviceHelper.QueryKzziDevice);
                 if (kzzi != null && kzzi.IsDonglePresent)
                 {
                     bool alreadyInList = false;
@@ -2178,7 +2206,7 @@ namespace RazerBatteryTray
             // 2.967 Query MCHOSE G series mouse (G7 2.4G receiver, A8A5:2255)
             try
             {
-                var mchoseGMice = scanTimer.Time("MchoseG", MchoseGMouseHelper.QueryAllMchoseGMice);
+                var mchoseGMice = RunThrottledProbe(scanTimer, "MchoseG", MchoseGMouseHelper.QueryAllMchoseGMice);
                 if (mchoseGMice != null && mchoseGMice.Count > 0)
                 {
                     foreach (var dev in mchoseGMice)
@@ -2421,7 +2449,7 @@ namespace RazerBatteryTray
             // 2.13c Query SinoWealth (赛诺韦尔 / Valkyrie 贴牌) 2.4G 鼠标 (VID 258A / PID 010C)
             try
             {
-                var swDevices = scanTimer.Time("SinoWealth", SinoWealthDeviceHelper.QueryAllSinoWealthDevices);
+                var swDevices = RunThrottledProbe(scanTimer, "SinoWealth", SinoWealthDeviceHelper.QueryAllSinoWealthDevices);
                 if (swDevices != null && swDevices.Count > 0)
                 {
                     foreach (var dev in swDevices)

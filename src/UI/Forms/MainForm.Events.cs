@@ -1179,6 +1179,8 @@ namespace RazerBatteryTray
             NuphyDeviceHelper.CachedCommandPath = null;
             // [P1] 拓扑已变化：立刻作废扫描代次的 HID 枚举快照
             HidTransport.NotifyTopologyChanged();
+            // [B5] 同时解除负结果节流，保证新插入设备立即被探测
+            DeviceManager.ResetProbeThrottle();
 
             if (deviceChangeTimer1 == null)
 

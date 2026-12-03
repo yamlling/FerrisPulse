@@ -96,9 +96,9 @@ namespace RazerBatteryTray
 
             lblItem1 = CreateItemLabel(cardInfo, "✔  设备识别与电量缓存（含隐藏设备黑名单与自定义设备条目）");
             lblItem2 = CreateItemLabel(cardInfo, "✔  应用设置与设备外观（窗口位置·托盘数量·低电量提醒恢复默认）");
-            lblItem3 = CreateItemLabel(cardInfo, "✔  游戏图标与标题缓存、扩展包运行缓存");
+            lblItem3 = CreateItemLabel(cardInfo, "✔  游戏图标与标题缓存、运行缓存");
             lblItem4 = CreateItemLabel(cardInfo, "✔  备份至 %LOCALAPPDATA%\\FerrisPulse-Backup\\（可双击 .reg 还原）");
-            lblItem5 = CreateItemLabel(cardInfo, "✔  保留 adapters 自定义驱动脚本、自启动项与快捷方式");
+            lblItem5 = CreateItemLabel(cardInfo, "✔  保留自启动项与快捷方式");
 
             lblHint = new Label();
             lblHint.Text = "执行后程序会自动重启；若外设仍未正确识别，请把备份目录一并反馈。";
