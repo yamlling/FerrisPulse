@@ -873,6 +873,17 @@ B3 必须等 B2（BuiltInDrivers 的文件冲突）
 
 > 冷扫从 3,095ms 降到 372ms 的原因：`DeviceManager` 在扫描时先判定 `0x3554:0xFA09` 家族是否在场（已出卡片或端点仍在），在场则跳过 MCHOSE G75 的 0x55 子探测（该帧对 CompX 键盘必然无应答，原来会跑满 ~1.67s 超时阶梯）。CompX 的 0x4A 读电量路径不变，协议零改动。
 
+**硬件写路径实机验证（2026-12-03 19:35，Razer Viper V3 Pro 2.4G）**
+
+| 项 | 过程 | 结果 |
+| :--- | :--- | :--- |
+| DPI 写入 | 2800 → 1600 → 3200 → 2400 → 2800，每次新进程读回 | **修复前失败、修复后全部一致**（见下） |
+| 回报率写入 | 1000Hz → 500Hz → 1000Hz | 读回一致，通过 |
+| OSD | 直接渲染 `DpiOsdForm.ShowDpi(1600…)` 并截图 | 屏幕右上角出现 `1600 DPI` 悬浮提示，约 2s 自动收起，通过 |
+| 热插拔 | 需物理拔插 | 本轮未执行；`WM_DEVICECHANGE → ResetProbeThrottle()` 由 `test_probe_throttle.ps1` 覆盖 |
+
+> **DPI 写入缺陷与修复**：`RazerMouseDriver.SetDpi` 在 `stage > 0` 时只调 `SetRazerDpiStage`（切档），从未把新 DPI 值写进档位表，UI 显示「已切换」但硬件仍是旧值（实测 1600 写入后读回 2800）。已改为「先把新值写入档位表并整表下发（`UpdateRazerHardwareStages`），无档位表时才回退单值写 + 切档」，协议 helper 未改任何报文字节。修复后 2800→1600→3200→2400→2800 全部读回一致。
+
 ---
 
 ## 12. AI 执行规约（给接手的 Agent）

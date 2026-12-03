@@ -255,15 +255,27 @@ namespace RazerBatteryTray
 
             string devId = dev != null ? dev.DeviceId : null;
 
-            if (stage > 0)
+            int targetY = dpiY > 0 ? dpiY : dpiX;
 
+            // 真机实测（Viper V3 Pro 2.4G）：原实现 stage>0 时只切档、不写值，
+            // 面板显示的 1600/3200 从未真正下发，硬件仍是旧 DPI。
+            // 正确做法：把新值写进档位表后整表下发（0x0B），再切档。
+            if (stage > 0 && dev != null && dev.DpiStages != null && dev.DpiStages.Length > 0 && dev.DpiStages.Length <= 8)
             {
-
-                return RazerDeviceHelper.SetRazerDpiStage(stage, devId);
-
+                int idx = stage - 1;
+                if (idx >= 0 && idx < dev.DpiStages.Length)
+                {
+                    int[] sx = (int[])dev.DpiStages.Clone();
+                    int[] sy = (dev.DpiStagesY != null && dev.DpiStagesY.Length == sx.Length) ? (int[])dev.DpiStagesY.Clone() : (int[])sx.Clone();
+                    sx[idx] = dpiX;
+                    sy[idx] = targetY;
+                    return RazerDeviceHelper.UpdateRazerHardwareStages(stage, sx, sy, devId);
+                }
             }
 
-            return RazerDeviceHelper.SetRazerDpi(dpiX, dpiY > 0 ? dpiY : dpiX, devId);
+            if (!RazerDeviceHelper.SetRazerDpi(dpiX, targetY, devId)) return false;
+
+            return stage > 0 ? RazerDeviceHelper.SetRazerDpiStage(stage, devId) : true;
 
         }
 
