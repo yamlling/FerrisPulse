@@ -144,7 +144,7 @@ Invoke-TestCase "Periph.GanssKeychronM6NuphyAndValkyrie" {
     # Keychron M6 built-in offline protocol & isolation
     [RazerBatteryTray.BuiltInDrivers]::EnsureRegistered()
     $m6Drv = @([RazerBatteryTray.HardwareDriverRegistry]::GetAllDriversOrdered() | Where-Object DriverId -eq "BuiltIn:KeychronM6")[0]
-    Assert-True ($null -ne $m6Drv -and !$m6Drv.IsExternalPackage -and $m6Drv.Priority -eq 100) "BuiltIn:KeychronM6 metadata"
+    Assert-True ($null -ne $m6Drv -and $m6Drv.DriverId -eq "BuiltIn:KeychronM6") "BuiltIn:KeychronM6 metadata"
     $tM6 = $asm.GetType("RazerBatteryTray.KeychronM6Helper")
     function Call-M6([string]$name, [object[]]$vals) {
         $m = $tM6.GetMethod($name, $bfAnyStatic)

@@ -1673,8 +1673,7 @@ namespace RazerBatteryTray
             // [P3] 隐藏集合同理（AcerDeviceHelper 等会直接写 HiddenDevices 键）
             InvalidateHiddenDevicesCache();
             scanTimer.TimeAction("EnsureRegistry", BuiltInDrivers.EnsureRegistered);
-            scanTimer.Time("ScriptDriverLoader", CsScriptDriverLoader.LoadAndRegisterScriptDrivers);
-            List<MouseBatteryInfo> scriptDevices = scanTimer.Time("ExternalScripts", HardwareDriverRegistry.QueryExternalDevices);
+            List<MouseBatteryInfo> scriptDevices = new List<MouseBatteryInfo>();
             CleanupDuplicateNuphyDevices();
             CleanupDuplicateRazerDevices();
 
@@ -2514,26 +2513,6 @@ namespace RazerBatteryTray
             }
             catch { }
 
-            // 2.14 Query FDAS Runtime Dynamic Devices (Local adapters/*.fp-adapter.json, Priority 200)
-            try
-            {
-                var fdasDevices = scanTimer.Time("Fdas", FdasRuntimeHelper.QueryAllFdasDevices);
-                if (fdasDevices != null && fdasDevices.Count > 0)
-                {
-                    foreach (var dev in fdasDevices)
-                    {
-                        if (dev != null && dev.IsConnected)
-                        {
-                            MergeExternalDriverDevice(list, dev);
-                            if (dev.BatteryPercent >= 0)
-                            {
-                                UpdateCustomDeviceBattery(dev.DeviceId, dev.BatteryPercent, DateTime.Now);
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
 
             // 2.14b Query Keychron M6 (Link-KM / USB, Built-in Dedicated Driver)
             try
@@ -2899,26 +2878,6 @@ namespace RazerBatteryTray
                     devInfo.Category = cfg.Category;
                     devInfo.CustomName = cfg.CustomName;
 
-                    var fdasDef = FdasRuntimeHelper.FindAdapterByDeviceId(cfg.DeviceId) ?? 
-                                  (!string.IsNullOrEmpty(cfg.HardwareFingerprint) ? FdasRuntimeHelper.FindAdapterByDeviceId(cfg.HardwareFingerprint) : null);
-                    if (fdasDef != null)
-                    {
-                        devInfo.Brand = fdasDef.Brand;
-                        if (fdasDef.Category != DeviceCategory.Generic) devInfo.Category = fdasDef.Category;
-                        devInfo.DeviceName = !string.IsNullOrEmpty(cfg.CustomName) ? cfg.CustomName : (!string.IsNullOrEmpty(cfg.OriginalName) ? cfg.OriginalName : (fdasDef.Brand + " " + fdasDef.Model));
-                        if (devInfo.Category == DeviceCategory.Mouse)
-                        {
-                            devInfo.DpiStages = (fdasDef.DefaultStages != null && fdasDef.DefaultStages.Length > 0) ? fdasDef.DefaultStages : new int[] { 400, 800, 1600, 3200, 6400 };
-                            devInfo.DpiStageCount = devInfo.DpiStages.Length;
-                            devInfo.Dpi = fdasDef.CurrentDpi > 0 ? fdasDef.CurrentDpi : (devInfo.DpiStages.Length > 2 ? devInfo.DpiStages[2] : devInfo.DpiStages[0]);
-                            devInfo.DpiStage = fdasDef.CurrentDpiStage > 0 ? fdasDef.CurrentDpiStage : 3;
-                            devInfo.IsXyIndependent = fdasDef.SupportsXyIndependence;
-                            devInfo.SupportedPollingRates = (fdasDef.SupportedRates != null && fdasDef.SupportedRates.Length > 0) ? fdasDef.SupportedRates : new int[] { 125, 250, 500, 1000, 2000, 4000, 8000 };
-                            devInfo.MaxPollingRate = fdasDef.MaxRate > 0 ? fdasDef.MaxRate : 8000;
-                            devInfo.PollingRate = fdasDef.CurrentPollingRate > 0 ? fdasDef.CurrentPollingRate : (fdasDef.ActiveRate > 0 ? fdasDef.ActiveRate : 1000);
-                        }
-                    }
-                    else
                     {
                         devInfo.Brand = isNuphy ? "NuPhy" : (isRazer ? "Razer" : (isLogitech ? "Logitech" : (isValkyrie ? "Valkyrie" : (isRapoo ? "Rapoo" : "Custom"))));
                         devInfo.DeviceName = !string.IsNullOrEmpty(friendlyName) ? friendlyName : (!string.IsNullOrEmpty(cfg.OriginalName) ? cfg.OriginalName : cfg.CustomName);

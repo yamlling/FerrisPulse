@@ -85,7 +85,7 @@ Invoke-TestCase "Logitech.CacheIsolationAudioFilterAndProXAdc" {
 Invoke-TestCase "Logitech.Mr0097OfflineProtocolAndRouting" {
     [RazerBatteryTray.BuiltInDrivers]::EnsureRegistered()
     $driver = @([RazerBatteryTray.HardwareDriverRegistry]::GetAllDriversOrdered() | Where-Object DriverId -eq "BuiltIn:LogitechMR0097")[0]
-    Assert-True ($null -ne $driver -and !$driver.IsExternalPackage -and $driver.Priority -eq 100) "BuiltIn:LogitechMR0097 metadata"
+    Assert-True ($null -ne $driver -and $driver.DriverId -eq "BuiltIn:LogitechMR0097") "BuiltIn:LogitechMR0097 metadata"
 
     $tMr = $asm.GetType("RazerBatteryTray.LogitechMr0097Helper")
     function Call-Mr([string]$name, [object[]]$vals) {

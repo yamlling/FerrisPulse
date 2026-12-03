@@ -169,8 +169,6 @@ namespace RazerBatteryTray
     {
         public override string DriverId { get { return KzziDeviceHelper.DriverIdValue; } }
         public override string Brand { get { return "KZZI"; } }
-        public override int Priority { get { return 100; } }
-        public override bool IsExternalPackage { get { return false; } }
 
         public override bool MatchesVidPid(int vid, int pid)
         {

@@ -23,17 +23,13 @@ function Parse-HexBytes([string]$hex) {
 }
 
 Invoke-TestCase "Atk.A87ProA9SharedReceiverAndUniversalCatalog" {
-    # ATK A87 PRO FDAS JSON + helper
-    $adapterPath = Join-Path $root "examples\adapters\atk_a87pro.fp-adapter.json"
-    Assert-True (Test-Path $adapterPath) "atk_a87pro.fp-adapter.json exists"
-    $adapter = (Get-Content $adapterPath -Raw -Encoding UTF8) | ConvertFrom-Json
-    Assert-True ($adapter.fdasVersion -eq "2.0" -and $adapter.hardware.vendorId -eq "0x373B" -and $adapter.hardware.productId -eq "0x111F") "ATK A87 PRO adapter"
+    # ATK A87 PRO 真机样本帧（3.0：扩展包已删除，样本内联到用例）
 
     $q = [RazerBatteryTray.AtkA87ProHelper]::BuildBatteryQuery()
     Assert-True ($q.Length -eq 33 -and $q[1] -eq 0x02 -and $q[2] -eq 0x96 -and $q[3] -eq 0x24) "A87 query framing"
     $pct = -1; $chg = $false
-    Assert-True ([RazerBatteryTray.AtkA87ProHelper]::ParseBatteryResponse((Parse-HexBytes $adapter.capabilities.battery.sampleRxHex), 33, [ref]$pct, [ref]$chg) -and $pct -eq 100 -and !$chg) "A87 100% full"
-    Assert-True ([RazerBatteryTray.AtkA87ProHelper]::ParseBatteryResponse((Parse-HexBytes $adapter.capabilities.battery.chargingSampleRxHex), 33, [ref]$pct, [ref]$chg) -and $pct -eq 91 -and $chg) "A87 91% charging"
+    Assert-True ([RazerBatteryTray.AtkA87ProHelper]::ParseBatteryResponse((Parse-HexBytes "00 02 96 24 64 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"), 33, [ref]$pct, [ref]$chg) -and $pct -eq 100 -and !$chg) "A87 100% full"
+    Assert-True ([RazerBatteryTray.AtkA87ProHelper]::ParseBatteryResponse((Parse-HexBytes "00 02 96 24 5B 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"), 33, [ref]$pct, [ref]$chg) -and $pct -eq 91 -and $chg) "A87 91% charging"
 
     # Shared receiver A9 Ultimate identity + WE checksum + product catalog
     $a9Tx = [RazerBatteryTray.UniversalGamingDeviceHelper]::BuildAtkReceiverIdentityRequest()

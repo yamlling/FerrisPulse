@@ -2977,8 +2977,8 @@ namespace RazerBatteryTray
             bool isDongle = false;
             bool isKeyboard = (info.Category == DeviceCategory.Keyboard);            bool isRapoo = (info.Brand == "Rapoo" || info.Brand == "雷柏");
 
-            bool isFdasDevice = (info != null && info.DeviceId != null && FdasRuntimeHelper.IsFdasDevice(info.DeviceId));
-            bool isFdasMouse = (info != null && FdasRuntimeHelper.IsFdasMouse(info));
+            bool isFdasDevice = false;
+            bool isFdasMouse = false;
             bool isLogitech = (info.Brand == "Logitech" || info.Brand == "罗技");
             bool isVgn = (info.Brand == "VGN" && !isFdasDevice);
             bool isRazer = (info.Brand == "Razer" || (info.DeviceId != null && info.DeviceId.StartsWith("Razer:1532:")));
@@ -4075,12 +4075,8 @@ namespace RazerBatteryTray
             if (info.BatteryPercent < 0 && info.Category == DeviceCategory.Mouse && info.IsSleeping)
             {
                 int cached = -1;
-                if (FdasRuntimeHelper.IsFdasMouse(info))
-                {
-                    var fdasDef = FdasRuntimeHelper.FindAdapterByDeviceId(info.DeviceId);
-                    if (fdasDef != null && fdasDef.LastBattery > 0) cached = fdasDef.LastBattery;
-                }
-                else if (info.Brand == "Rapoo")
+
+                if (info.Brand == "Rapoo")
                 {
                     cached = RapooDeviceHelper.CachedBatteryPercent;
                 }

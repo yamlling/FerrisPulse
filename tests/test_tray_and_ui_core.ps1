@@ -252,7 +252,7 @@ Invoke-TestCase "5. 无极缩放助手、Secondary Dialogs 0.75x、AboutForm 与
         @{ Name = "ResetConfirmDialog"; Args = [object[]]@([float]0.75); BaseW = 460 },
         @{ Name = "PromptDialog"; Args = [object[]]@([string]"重命名", [string]"名称:", [string]"默认", [float]0.75); BaseW = 380 },
         @{ Name = "PollingRateManagementDialog"; Args = [object[]]@([string]"Razer", $ratesArr, $ratesArr, [int]1000, [float]0.75); BaseW = 420 },
-        @{ Name = "ImportAdapterDialog"; Args = [object[]]@([float]0.75); BaseW = 500 },
+
         @{ Name = "VgnKeyboardForm"; Args = [object[]]@([float]0.75); BaseW = 460 }
     )) {
         $t = $asm.GetType("RazerBatteryTray." + $chk.Name, $true)
@@ -289,7 +289,6 @@ public static class Win32StyleProbe_DwmAnim {
         @{ Name = "AddDeviceWizardForm"; Args = [object[]]@([float]1.0); ExpectChromeBar = $true },
         @{ Name = "DiagnosticReportDialog"; Args = [object[]]@([float]1.0); ExpectChromeBar = $true },
         @{ Name = "LowBatteryAlertSettingsDialog"; Args = [object[]]@($true, $true, $true, [float]1.0); ExpectChromeBar = $true },
-        @{ Name = "AiToolsDialog"; Args = [object[]]@([float]1.0); ExpectChromeBar = $true },
         @{ Name = "MouseRateTestDialog"; Args = [object[]]@([float]1.0); ExpectChromeBar = $true },
         @{ Name = "DpiManagementDialog"; Args = [object[]]@("Razer", [int[]]@(800, 1600), 1, $null, [float]1.0); ExpectChromeBar = $true },
         @{ Name = "PollingRateManagementDialog"; Args = [object[]]@("Razer", $ratesArr, $ratesArr, [int]1000, [float]1.0); ExpectChromeBar = $true },

@@ -278,8 +278,6 @@ namespace RazerBatteryTray
     {
         public override string DriverId { get { return IroncatDeviceHelper.DriverIdValue; } }
         public override string Brand { get { return "Ironcat"; } }
-        public override int Priority { get { return 100; } }
-        public override bool IsExternalPackage { get { return false; } }
 
         public override bool MatchesVidPid(int vid, int pid)
         {

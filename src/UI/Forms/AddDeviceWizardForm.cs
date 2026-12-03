@@ -36,13 +36,11 @@ namespace RazerBatteryTray
         private ModernButton btnDiagnostic;
         private ModernButton btnSave;
         private ModernButton btnCancel;
-        private ModernButton btnCopyPrompt;
-        private ModernButton btnImportAdapter;
-        private ModernButton btnAiTools;
+
         private WizardRadarBadge radarBadge;
         private ScanningBeamControl beamControl;
         private System.Windows.Forms.Timer autoScanDebounceTimer;
-        private System.Windows.Forms.Timer copyFeedbackTimer;
+
         private bool isScanning = false;
         private const int WM_DEVICECHANGE = 0x0219;
         private List<CustomDeviceConfig> scannedList = new List<CustomDeviceConfig>();
@@ -76,12 +74,7 @@ namespace RazerBatteryTray
                 autoScanDebounceTimer.Dispose();
                 autoScanDebounceTimer = null;
             }
-            if (copyFeedbackTimer != null)
-            {
-                copyFeedbackTimer.Stop();
-                copyFeedbackTimer.Dispose();
-                copyFeedbackTimer = null;
-            }
+
         }
 
         public AddDeviceWizardForm() : this(null, 1.0f) { }
@@ -245,164 +238,6 @@ namespace RazerBatteryTray
             lblTestStatus.Size = new Size(this.ClientSize.Width - (pad * 2), (int)(36 * dpiScale));
             this.Controls.Add(lblTestStatus);
 
-            // Row 7: AI Dedicated Card (Self Developer Hub - 紧凑双行布局)
-            int cardW = this.ClientSize.Width - (pad * 2);
-            int cardH = (int)(122 * dpiScale);
-            Panel pnlAiAdapter = new Panel();
-            pnlAiAdapter.Location = new Point(pad, (int)(413 * dpiScale));
-            pnlAiAdapter.Size = new Size(cardW, cardH);
-            pnlAiAdapter.BackColor = Color.FromArgb(22, 25, 34);
-            pnlAiAdapter.Paint += (s, e) =>
-            {
-                Graphics g = e.Graphics;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-                Rectangle rect = new Rectangle(0, 0, pnlAiAdapter.Width - 1, pnlAiAdapter.Height - 1);
-                using (GraphicsPath path = RoundedCard.GetRoundedRectangle(rect, (int)(7 * dpiScale)))
-                {
-                    using (SolidBrush bg = new SolidBrush(Color.FromArgb(22, 25, 34)))
-                    {
-                        g.FillPath(bg, path);
-                    }
-                    using (Pen borderPen = new Pen(Color.FromArgb(46, 54, 72), 1f))
-                    {
-                        g.DrawPath(borderPen, path);
-                    }
-                }
-            };
-            this.Controls.Add(pnlAiAdapter);
-
-            int cPad = (int)(12 * dpiScale);
-
-            Label lblAiTitle = new Label();
-            lblAiTitle.Text = "💡 找不到你的设备？试试自己做自己的开发者！";
-            lblAiTitle.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
-            lblAiTitle.ForeColor = Color.FromArgb(240, 245, 255);
-            lblAiTitle.Location = new Point(cPad, (int)(10 * dpiScale));
-            lblAiTitle.AutoSize = true;
-            pnlAiAdapter.Controls.Add(lblAiTitle);
-
-            Label lblAiSub = new Label();
-            lblAiSub.Text = "借助本地 AI Agent 工具自动探测外设通信与电量指令。";
-            lblAiSub.Font = new Font("Microsoft YaHei UI", 8.2F);
-            lblAiSub.ForeColor = Color.FromArgb(145, 155, 175);
-            lblAiSub.Location = new Point(cPad, (int)(32 * dpiScale));
-            lblAiSub.Size = new Size(cardW - cPad * 2, (int)(18 * dpiScale));
-            pnlAiAdapter.Controls.Add(lblAiSub);
-
-            int btnAiH = (int)(30 * dpiScale);
-            int btnFullW = cardW - cPad * 2;
-            int halfW = (cardW - cPad * 2 - (int)(10 * dpiScale)) / 2;
-
-            // Row 7.1: 复制提示词 (整行醒目展示，点击后先弹出名称确认框)
-            btnCopyPrompt = new ModernButton();
-            btnCopyPrompt.Text = "📋 复制 AI 适配提示词 (含硬件指纹)";
-            btnCopyPrompt.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
-            btnCopyPrompt.NormalColor = Color.FromArgb(32, 42, 60);
-            btnCopyPrompt.HoverColor = Color.FromArgb(46, 60, 86);
-            btnCopyPrompt.PressedColor = Color.FromArgb(22, 30, 44);
-            btnCopyPrompt.BorderColor = Color.FromArgb(64, 82, 116);
-            btnCopyPrompt.TextColor = Color.FromArgb(220, 235, 255);
-            btnCopyPrompt.Location = new Point(cPad, (int)(52 * dpiScale));
-            btnCopyPrompt.Size = new Size(btnFullW, btnAiH);
-            btnCopyPrompt.Click += (s, e) =>
-            {
-                try
-                {
-                    int selIdx = lstDevices.SelectedIndex;
-                    CustomDeviceConfig selItem = (selIdx >= 0 && selIdx < scannedList.Count) ? scannedList[selIdx] : null;
-                    string userTxt = txtCustomName != null ? txtCustomName.Text : null;
-
-                    using (AiPromptExportDialog dlg = new AiPromptExportDialog(scannedList, selItem, userTxt, dpiScale))
-                    {
-                        if (dlg.ShowDialog(this) == DialogResult.OK)
-                        {
-                            if (selItem != null && dlg.DeviceItems != null)
-                            {
-                                for (int i = 0; i < dlg.DeviceItems.Count; i++)
-                                {
-                                    AiPromptDeviceItem it = dlg.DeviceItems[i];
-                                    if (it != null && it.ScannedConfig == selItem)
-                                    {
-                                        if (!string.IsNullOrEmpty(it.CustomName))
-                                        {
-                                            txtCustomName.Text = it.CustomName;
-                                            selItem.CustomName = it.CustomName;
-                                        }
-                                        selItem.Category = it.Category;
-                                        break;
-                                    }
-                                }
-                            }
-
-                            btnCopyPrompt.Text = "✓ 已复制外设适配提示词！";
-                            btnCopyPrompt.NormalColor = Color.FromArgb(0, 160, 80);
-                            btnCopyPrompt.HoverColor = Color.FromArgb(0, 180, 90);
-                            btnCopyPrompt.BorderColor = Color.FromArgb(0, 200, 100);
-                            if (copyFeedbackTimer == null)
-                            {
-                                copyFeedbackTimer = new System.Windows.Forms.Timer();
-                                copyFeedbackTimer.Interval = 2500;
-                                copyFeedbackTimer.Tick += (s2, e2) =>
-                                {
-                                    copyFeedbackTimer.Stop();
-                                    btnCopyPrompt.Text = "📋 复制 AI 适配提示词 (含硬件指纹)";
-                                    btnCopyPrompt.NormalColor = Color.FromArgb(32, 42, 60);
-                                    btnCopyPrompt.HoverColor = Color.FromArgb(46, 60, 86);
-                                    btnCopyPrompt.BorderColor = Color.FromArgb(64, 82, 116);
-                                };
-                            }
-                            copyFeedbackTimer.Stop();
-                            copyFeedbackTimer.Start();
-                        }
-                    }
-                }
-                catch { }
-            };
-            pnlAiAdapter.Controls.Add(btnCopyPrompt);
-
-            // Row 7.2: 导入适配包与推荐 AI 工具 (同行并列排版)
-            int row2Y = (int)(86 * dpiScale);
-            btnImportAdapter = new ModernButton();
-            btnImportAdapter.Text = "📥 导入/粘贴 AI 适配包";
-            btnImportAdapter.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
-            btnImportAdapter.NormalColor = Color.FromArgb(28, 48, 40);
-            btnImportAdapter.HoverColor = Color.FromArgb(38, 66, 55);
-            btnImportAdapter.PressedColor = Color.FromArgb(20, 36, 30);
-            btnImportAdapter.BorderColor = Color.FromArgb(52, 96, 76);
-            btnImportAdapter.TextColor = Color.FromArgb(0, 230, 118);
-            btnImportAdapter.Location = new Point(cPad, row2Y);
-            btnImportAdapter.Size = new Size(halfW, btnAiH);
-            btnImportAdapter.Click += (s, e) =>
-            {
-                using (ImportAdapterDialog dlg = new ImportAdapterDialog(dpiScale))
-                {
-                    if (dlg.ShowDialog(this) == DialogResult.OK)
-                    {
-                        PerformScanAsync();
-                    }
-                }
-            };
-            pnlAiAdapter.Controls.Add(btnImportAdapter);
-
-            btnAiTools = new ModernButton();
-            btnAiTools.Text = "🚀 推荐 AI 工具 ↗";
-            btnAiTools.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
-            btnAiTools.NormalColor = Color.FromArgb(28, 34, 48);
-            btnAiTools.HoverColor = Color.FromArgb(40, 50, 70);
-            btnAiTools.PressedColor = Color.FromArgb(20, 24, 34);
-            btnAiTools.BorderColor = Color.FromArgb(56, 70, 98);
-            btnAiTools.TextColor = Color.FromArgb(0, 210, 255);
-            btnAiTools.Location = new Point(cPad + halfW + (int)(10 * dpiScale), row2Y);
-            btnAiTools.Size = new Size(halfW, btnAiH);
-            btnAiTools.Click += (s, e) =>
-            {
-                using (AiToolsDialog dlg = new AiToolsDialog(dpiScale))
-                {
-                    dlg.ShowDialog(this);
-                }
-            };
-            pnlAiAdapter.Controls.Add(btnAiTools);
 
             // Row 8: Buttons
             int btnH = (int)(36 * dpiScale);
@@ -707,8 +542,7 @@ namespace RazerBatteryTray
             ThreadPool.QueueUserWorkItem((state) => {
                 lock (HardwareDriverRegistry.ScanSyncRoot)
                 {
-                CsScriptDriverLoader.LoadAndRegisterScriptDrivers();
-                var scriptDevices = HardwareDriverRegistry.QueryExternalDevices();
+                List<MouseBatteryInfo> scriptDevices = new List<MouseBatteryInfo>();
                 var tempConfigs = new List<CustomDeviceConfig>();
                 var existingConfigs = DeviceManager.LoadCustomDevices();
 
@@ -1019,30 +853,9 @@ namespace RazerBatteryTray
                 }
                 catch { }
 
-                // 2.59 Scan Registered External & Built-in Drivers (FDAS v2.0 + C# Script + Built-in Plugins, priority override)
+
                 try
                 {
-                    var fdasList = FdasRuntimeHelper.QueryAllFdasDevices();
-                    if (fdasList != null)
-                    {
-                        foreach (var dev in fdasList)
-                        {
-                            if (dev != null && (dev.IsConnected || dev.IsDonglePresent))
-                            {
-                                var cfg = new CustomDeviceConfig
-                                {
-                                    DeviceId = dev.DeviceId,
-                                    OriginalName = dev.DeviceName,
-                                    CustomName = resolveCustomName(dev.DeviceId, dev.DisplayName, dev.DeviceName),
-                                    Category = resolveCategory(dev.DeviceId, dev.Category),
-                                    Transport = dev.Transport ?? "2.4G/USB",
-                                    CachedBattery = dev.BatteryPercent,
-                                    HardwareFingerprint = dev.HardwareFingerprint ?? dev.DeviceId
-                                };
-                                MergeScannedConfig(tempConfigs, cfg, true);
-                            }
-                        }
-                    }
 
                     var drivers = HardwareDriverRegistry.GetAllDriversOrdered();
                     if (drivers != null)
@@ -1051,13 +864,11 @@ namespace RazerBatteryTray
                         {
                             var drv = drivers[di];
                             if (drv == null) continue;
-                            var dList = drv.IsExternalPackage && drv.Priority >= 300 && !drv.DriverId.StartsWith("FDAS:", StringComparison.OrdinalIgnoreCase)
-                                ? scriptDevices.FindAll(d => string.Equals(d.DriverId, drv.DriverId, StringComparison.OrdinalIgnoreCase))
-                                : (string.Equals(drv.DriverId, LogitechMr0097Helper.DriverKey, StringComparison.OrdinalIgnoreCase) && mr0097List != null
-                                    ? mr0097List
-                                    : drv.QueryDevices());
+                            var dList = (string.Equals(drv.DriverId, LogitechMr0097Helper.DriverKey, StringComparison.OrdinalIgnoreCase) && mr0097List != null)
+                                ? mr0097List
+                                : drv.QueryDevices();
                             if (dList == null) continue;
-                            bool preferDrv = drv.IsExternalPackage && drv.Priority >= 200;
+                            bool preferDrv = false;
                             for (int k = 0; k < dList.Count; k++)
                             {
                                 var dev = dList[k];
@@ -1504,246 +1315,6 @@ namespace RazerBatteryTray
             return traceSb.ToString().TrimEnd('\r', '\n');
         }
 
-        public static string GetAiAdaptationPrompt()
-        {
-            return GetAiAdaptationPrompt(null, null);
-        }
 
-        public static string GetAiAdaptationPrompt(CustomDeviceConfig item, string userTypedName)
-        {
-            List<AiPromptDeviceItem> list = new List<AiPromptDeviceItem>();
-            if (item != null)
-            {
-                AiPromptDeviceItem it = new AiPromptDeviceItem(item);
-                if (!string.IsNullOrEmpty(userTypedName)) it.CustomName = userTypedName;
-                list.Add(it);
-            }
-            else if (!string.IsNullOrEmpty(userTypedName))
-            {
-                AiPromptDeviceItem it = new AiPromptDeviceItem();
-                it.CustomName = userTypedName;
-                it.IsManual = true;
-                list.Add(it);
-            }
-            return GetMultiDeviceAiAdaptationPrompt(list);
-        }
-
-        public static string GetMultiDeviceAiAdaptationPrompt(List<AiPromptDeviceItem> items)
-        {
-            if (items == null) items = new List<AiPromptDeviceItem>();
-            List<AiPromptDeviceItem> validItems = new List<AiPromptDeviceItem>();
-            for (int i = 0; i < items.Count; i++)
-            {
-                if (items[i] != null && items[i].IsChecked) validItems.Add(items[i]);
-            }
-            if (validItems.Count == 0 && items.Count > 0)
-            {
-                validItems.AddRange(items);
-            }
-
-            int count = validItems.Count;
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine("# 任务：为「FerrisPulse (灵脉)」外设系统生成零幻觉硬件适配扩展包 (FDAS v2.0 / .fp-driver.cs)");
-            sb.AppendLine();
-            if (count > 1)
-            {
-                sb.AppendLine(string.Format("你好！我当前有 {0} 款外设暂未被「FerrisPulse (灵脉)」原生识别。请你作为 Windows HID 协议与固件逆向工程师，严格依据第 1 节捕获的真实硬件指纹与驱动诊断上下文，遵循第 2 节的零幻觉工作流与安全红线，为每款设备分别输出可直接导入主程序的 **FDAS v2.0** 规范包（`.fp-adapter.json`）或 **C# 5.0** 动态驱动脚本（`.fp-driver.cs`）。", count));
-            }
-            else
-            {
-                sb.AppendLine("你好！我当前有一款外设暂未被「FerrisPulse (灵脉)」原生识别。请你作为 Windows HID 协议与固件逆向工程师，严格依据第 1 节捕获的真实硬件指纹与驱动诊断上下文，遵循第 2 节的零幻觉工作流与安全红线，输出可直接导入主程序的 **FDAS v2.0** 规范包（`.fp-adapter.json`）或 **C# 5.0** 动态驱动脚本（`.fp-driver.cs`）。");
-            }
-            sb.AppendLine();
-            sb.AppendLine("## 1. 现场硬件指纹与驱动诊断上下文");
-            if (validItems.Count == 0)
-            {
-                sb.AppendLine("- （未传入具体探测设备；若需完整设备指纹，请先在「添加设备向导」选中对应设备导出，或提供 VID/PID 与 HID 端点快照）");
-                sb.AppendLine();
-            }
-            else
-            {
-                for (int i = 0; i < validItems.Count; i++)
-                {
-                    AiPromptDeviceItem it = validItems[i];
-                    string catStr = "Mouse";
-                    string catCn = MouseBatteryInfo.GetCategoryDisplayName(it.Category);
-                    switch (it.Category)
-                    {
-                        case DeviceCategory.Keyboard: catStr = "Keyboard"; break;
-                        case DeviceCategory.Generic: catStr = "Generic"; break;
-                        default: catStr = "Mouse"; break;
-                    }
-
-                    string userRefName = !string.IsNullOrEmpty(it.CustomName) ? it.CustomName.Trim() : "未知设备";
-                    string prefix = (count > 1) ? string.Format("### 1.{0} 设备 {0}：{1} [{2}]\r\n", i + 1, userRefName, catCn) : "";
-                    sb.Append(prefix);
-                    sb.AppendLine(string.Format("- 设备推测分类: {0} ({1})", catStr, catCn));
-                    sb.AppendLine(string.Format("- 用户参考名称: {0}", userRefName));
-
-                    if (!it.IsManual && it.ScannedConfig != null)
-                    {
-                        int vid = 0;
-                        int pid = 0;
-                        string romProd = "未知";
-                        string romMfg = "未知";
-                        string endpoints = ProbeDeviceDetails(it.ScannedConfig, out vid, out pid, out romProd, out romMfg);
-                        string brand = (vid != 0) ? LookupVendorBrand(vid, romProd, romMfg) : (string.IsNullOrEmpty(it.Brand) ? "待反查厂商" : it.Brand);
-
-                        sb.AppendLine(string.Format("- 透视厂商归属: {0}", brand));
-                        sb.AppendLine(string.Format("- 物理硬件 ID: VID = 0x{0:X4}, PID = 0x{1:X4}", vid, pid));
-                        sb.AppendLine(string.Format("- 芯片 ROM 固件原名: {0}", romProd));
-                        sb.AppendLine(string.Format("- 芯片 ROM 厂商原名: {0}", romMfg));
-                        sb.AppendLine(string.Format("- 连接物理通道: {0}", it.ScannedConfig.Transport ?? "2.4G/USB"));
-                        sb.AppendLine("- HID 通信拓扑端点列表:");
-                        sb.AppendLine(endpoints);
-                        sb.AppendLine("- 驱动探测轨迹 (Driver Trace):");
-                        sb.AppendLine(GetDeviceTracesForVidPid(vid, pid));
-                    }
-                    else
-                    {
-                        string brand = !string.IsNullOrEmpty(it.Brand) ? it.Brand : "用户手动指定（请先引导用户核实 VID/PID）";
-                        sb.AppendLine(string.Format("- 厂商/品牌归属: {0}", brand));
-                        sb.AppendLine(string.Format("- 商业型号参考: {0}", userRefName));
-                        sb.AppendLine("- 物理探针状态: ⚠️ 用户手动添加，暂无实时 HID 端点描述符与 Driver Trace。请先要求用户提供设备管理器中的 VID/PID、官方 WebHID 网址或抓包报文，不要凭型号猜测协议。");
-                    }
-                    sb.AppendLine();
-                }
-            }
-
-            sb.AppendLine("## 2. 零幻觉工作流与硬件安全红线（必须严格遵守）");
-            sb.AppendLine("1. **缺口即停规则（Zero-Hallucination Gate）**：");
-            sb.AppendLine("   - 如果当前对话与上述指纹中**没有**经过验证的真实协议证据（例如：官方 WebHID 前端源码、OpenRazer/libratbag/开源项目文档、或实机 USBPcap 抓包的 `TX`/`RX` 字节序列），**请立刻停止并明确告知缺失哪些信息**。");
-            sb.AppendLine("   - 绝对禁止为了凑齐代码而编造 `queryBatteryTxHex`、猜测 Report ID / 字节偏移、或虚构 `sampleRxHex`。");
-            sb.AppendLine("   - 缺失协议事实时，按以下顺序指导用户采集真实数据后再继续：");
-            sb.AppendLine("     1) **Chrome WebHID F12 逆向（首选）**：打开厂商网页驱动（如 `hub.atk.pro`、`hub.vgn.cn`、`hub.mchose.com.cn` 等）-> 按 F12 在 Sources/Network 检索 `sendReport`、`sendFeatureReport`、`oninputreport`，提取真实报文构造与电量解析公式；");
-            sb.AppendLine("     2) **本地只读探针**：在工程根目录运行 `powershell -ExecutionPolicy Bypass -File tools/probe_hid_device.ps1`（只读收集描述符与安全白名单电量，自动拦截写入）；");
-            sb.AppendLine("     3) **Wireshark + USBPcap 抓包**：开启官方驱动读取电量的瞬间抓包，提取真实 `TX`/`RX` Hex 帧与校验和算法。");
-            sb.AppendLine("2. **只读优先与禁盲写 EEPROM 红线**：");
-            sb.AppendLine("   - **严禁盲测写指令（如 `0x07`、DPI/回报率/灯效写入、未知 Feature 写入）**：国产无线主控（CompX、PixArt 等）常直接将写指令映射至片上 EEPROM/Flash，猜错偏移或校验和可能损坏 2.4G 配对表或导致接收器变砖。");
-            sb.AppendLine("   - 未获取 100% 实证的写指令前，**只实现电量与充电状态只读查询**：在 JSON 中省略未验证的写模板并将 `supportsDpi`/`supportsPollingRate` 置为 `false`；在 `.fp-driver.cs` 中不要重写 `SetDpi` / `SetPollingRate`。");
-            sb.AppendLine("3. **Windows HID 底层避坑规则**：");
-            sb.AppendLine("   - 键盘类 HID 句柄必须以权限 `0`（仅属性）或 `HidTransport.OpenFeature` 避开 Windows 内核防监听独占锁；");
-            sb.AppendLine("   - 过滤 `HIDI2C` 内置触控板与虚拟 HID 设备；");
-            sb.AppendLine("   - 共用公版 VID（如 CompX `0x3554`）必须同时校验 `VID + PID + UsagePage + Usage + Input/Output 长度` 隔离设备；");
-            sb.AppendLine("   - 8K 高回报率鼠标/接收器严禁盲目死循环 `DrainReports`，控制读取次数防止阻塞。");
-            sb.AppendLine("## 3. 扩展包选型与契约规范（二选一）");
-            if (count > 1)
-            {
-                sb.AppendLine(string.Format("注意：请为上述 **{0} 款外设分别输出各自独立的 `.fp-adapter.json` 或 `.fp-driver.cs` 代码块**。", count));
-            }
-            sb.AppendLine("### 方式 A：FDAS v2.0 声明式扩展包（保存为 `{brand}_{model}.fp-adapter.json`，常规单帧协议首选）");
-            sb.AppendLine("- 适用场景：通过单条或顺序管线报文查询电量，配合公式/掩码即可完成解析。");
-            sb.AppendLine("- 核心字段：`fdasVersion` (`\"2.0\"`)、`metadata` (`brand`/`model`/`category`/`brandColor`/`author`)、`hardware` (`vendorId`/`productId`/`devices` 多 PID 矩阵/`endpointTopology`)、`capabilities` (`battery` 含 `reportId`/`batteryPercentByteOffset`/`chargingByteOffset`/`chargingBitMask`/`batteryFormula`/`sampleRxHex`，可选 `mouse`/`customActions`)、`protocol` (`queryBatteryTxHex` 或 `queryBatteryPipeline`、`variables`、`rateCodeMap`、`checksumType`: `None`/`SumMod256`/`VgnCompxSum55`/`XorSum`/`SonyInzone`)。");
-            sb.AppendLine();
-            sb.AppendLine("### 方式 B：C# 5.0 动态驱动脚本扩展包（保存为 `{brand}_{model}.fp-driver.cs`，复杂协议使用）");
-            sb.AppendLine("- 适用场景：需要多步状态机握手、BUSY 重试、共享接收器拆分子设备、或自定义二进制解码。Priority 300 高于内置驱动。");
-            sb.AppendLine("- **严格 C# 5.0 / .NET Framework 4.0 编译约束（必须遵守）**：");
-            sb.AppendLine("  - **严禁使用 C# 6+ 语法**：禁止 `$\"...\"` 字符串插值、禁止 `?.` / `??=`、禁止 `nameof`、禁止 `out var`、禁止 `=>` 表达式体成员（必须用 `{ get { return ...; } }` 与 `string.Format`）。");
-            sb.AppendLine("- **宿主可用核心 API**：");
-            sb.AppendLine("  - 继承 `RazerBatteryTray.HardwareDriverBase`：必须实现 `DriverId`、`Brand`，建议重写 `IsExternalPackage { get { return true; } }`、`MatchesVidPid(int vid, int pid)`、`PopulateCapabilities(MouseBatteryInfo dev)`、`QueryDevices()`。");
-            sb.AppendLine("  - HID 通信使用 `HidTransport`：`Enumerate(int vid, int pid)`、`Open(path)`、`OpenRead(path)`、`OpenFeature(path)`、`Close(h)`、`WriteReport(h, buf, len, timeoutMs)`、`ReadReportExact(h, len, timeoutMs, out report)`、`SetFeature(h, buf)`、`GetFeature(h, buf)`。");
-            sb.AppendLine("  - 休眠缓存与诊断日志使用 `DriverStateStore.SaveBatteryState` / `TryLoadBatteryState`，异常或跳过端点请调用 `HardwareDiagnosticService.RecordDriverTrace`。");
-            sb.AppendLine();
-
-            sb.AppendLine("## 4. 经引擎验证的最小可用模板（请严格参照结构，勿照抄占位字节）");
-            sb.AppendLine("### 模板 A：FDAS v2.0 最小可用示例（已实测 ATK A87 PRO 33B 中断报文，只读电量）");
-            sb.AppendLine("```json");
-            sb.AppendLine("{");
-            sb.AppendLine("  \"fdasVersion\": \"2.0\",");
-            sb.AppendLine("  \"metadata\": {");
-            sb.AppendLine("    \"brand\": \"ATK\",");
-            sb.AppendLine("    \"model\": \"A87 PRO\",");
-            sb.AppendLine("    \"category\": \"Keyboard\",");
-            sb.AppendLine("    \"brandColor\": \"#A78BFA\",");
-            sb.AppendLine("    \"author\": \"Community Contributor\"");
-            sb.AppendLine("  },");
-            sb.AppendLine("  \"hardware\": {");
-            sb.AppendLine("    \"vendorId\": \"0x373B\",");
-            sb.AppendLine("    \"productId\": \"0x111F\",");
-            sb.AppendLine("    \"endpointTopology\": {");
-            sb.AppendLine("      \"usagePage\": \"0xFF60\",");
-            sb.AppendLine("      \"usage\": \"0x0061\",");
-            sb.AppendLine("      \"reportLength\": 33,");
-            sb.AppendLine("      \"reportType\": \"Interrupt\",");
-            sb.AppendLine("      \"readTimeoutMs\": 250");
-            sb.AppendLine("    }");
-            sb.AppendLine("  },");
-            sb.AppendLine("  \"capabilities\": {");
-            sb.AppendLine("    \"battery\": {");
-            sb.AppendLine("      \"reportId\": \"0x00\",");
-            sb.AppendLine("      \"batteryPercentByteOffset\": 4,");
-            sb.AppendLine("      \"chargingByteOffset\": 5,");
-            sb.AppendLine("      \"chargingBitMask\": \"0x01\",");
-            sb.AppendLine("      \"batteryFormula\": \"DirectPercent\",");
-            sb.AppendLine("      \"sampleRxHex\": \"00 0B 03 00 64 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\"");
-            sb.AppendLine("    }");
-            sb.AppendLine("  },");
-            sb.AppendLine("  \"protocol\": {");
-            sb.AppendLine("    \"queryBatteryTxHex\": \"00 0B 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\",");
-            sb.AppendLine("    \"checksumType\": \"None\"");
-            sb.AppendLine("  }");
-            sb.AppendLine("}");
-            sb.AppendLine("```");
-            sb.AppendLine();
-            sb.AppendLine("### 模板 B：C# 5.0 动态驱动脚本最小编译模板（只读电量骨架）");
-            sb.AppendLine("```csharp");
-            sb.AppendLine("using System;");
-            sb.AppendLine("using System.Collections.Generic;");
-            sb.AppendLine("using RazerBatteryTray;");
-            sb.AppendLine();
-            sb.AppendLine("namespace FerrisPulse.Extensions");
-            sb.AppendLine("{");
-            sb.AppendLine("    public sealed class SampleVendorBatteryDriver : HardwareDriverBase");
-            sb.AppendLine("    {");
-            sb.AppendLine("        private const int TargetVid = 0x0000;");
-            sb.AppendLine("        private const int TargetPid = 0x0000;");
-            sb.AppendLine();
-            sb.AppendLine("        public override string DriverId { get { return \"custom_sample_vendor\"; } }");
-            sb.AppendLine("        public override string Brand { get { return \"SampleBrand\"; } }");
-            sb.AppendLine("        public override bool IsExternalPackage { get { return true; } }");
-            sb.AppendLine();
-            sb.AppendLine("        public override bool MatchesVidPid(int vid, int pid)");
-            sb.AppendLine("        {");
-            sb.AppendLine("            return vid == TargetVid && pid == TargetPid;");
-            sb.AppendLine("        }");
-            sb.AppendLine();
-            sb.AppendLine("        public override void PopulateCapabilities(MouseBatteryInfo dev)");
-            sb.AppendLine("        {");
-            sb.AppendLine("            if (dev == null) return;");
-            sb.AppendLine("            dev.Capabilities.SupportsBattery = true;");
-            sb.AppendLine("            dev.Capabilities.SupportsDpi = false;");
-            sb.AppendLine("            dev.Capabilities.SupportsPollingRate = false;");
-            sb.AppendLine("        }");
-            sb.AppendLine();
-            sb.AppendLine("        public override List<MouseBatteryInfo> QueryDevices()");
-            sb.AppendLine("        {");
-            sb.AppendLine("            List<MouseBatteryInfo> results = new List<MouseBatteryInfo>();");
-            sb.AppendLine("            List<HidDeviceDescriptor> eps = HidTransport.Enumerate(TargetVid, TargetPid);");
-            sb.AppendLine("            for (int i = 0; i < eps.Count; i++)");
-            sb.AppendLine("            {");
-            sb.AppendLine("                HidDeviceDescriptor ep = eps[i];");
-            sb.AppendLine("                if (ep.UsagePage != 0xFF00 || ep.InputReportLength <= 0) continue;");
-            sb.AppendLine("                // Replace with verified TX/RX query and DriverStateStore.SaveBatteryState");
-            sb.AppendLine("            }");
-            sb.AppendLine("            return results;");
-            sb.AppendLine("        }");
-            sb.AppendLine("    }");
-            sb.AppendLine("}");
-            sb.AppendLine("```");
-            sb.AppendLine();
-
-            sb.AppendLine("## 5. 规范索引、交付自检与社区反哺");
-            sb.AppendLine("- **项目源码与文档**：仓库根目录 `README.md`、`ARCHITECTURE.md`、`docs/AGENT_HANDBOOK.md`");
-            sb.AppendLine("- **规范文档**：`docs/ADAPTER_SPECIFICATION.md`、`docs/AGENT_HANDBOOK.md`、`AGENT_RULES.md`");
-            sb.AppendLine("- **交付前自检清单**：");
-            sb.AppendLine("  1. `vendorId`/`productId` 与第 1 节硬件指纹完全一致；");
-            sb.AppendLine("  2. 报文字节、Offset 与公式均来自真实抓包或 WebHID 源码，未凭空编造；");
-            sb.AppendLine("  3. 未验证的写指令已保持关闭或留空；");
-            sb.AppendLine("  4. 若输出 `.fp-driver.cs`，已确认零 C# 6+ 语法且可直接通过 .NET 4.0 编译。");
-            sb.AppendLine("- **社区反哺（输出适配文件后附带简要适配报告）**：附真实抓包帧与偏移说明，交由维护者归档。");
-            sb.AppendLine();
-            sb.AppendLine("用户将直接把你输出的 `.fp-adapter.json` 或 `.fp-driver.cs` 导入 FerrisPulse「导入扩展适配包」窗口。");
-            return sb.ToString();
-        }
     }
 }

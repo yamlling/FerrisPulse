@@ -136,10 +136,6 @@ namespace RazerBatteryTray
 
         public override string Brand { get { return "Razer"; } }
 
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
-
 
 
         public override bool CanHandle(MouseBatteryInfo dev)
@@ -307,10 +303,6 @@ namespace RazerBatteryTray
         public override string DriverId { get { return "BuiltIn:LogitechMouse"; } }
 
         public override string Brand { get { return "Logitech"; } }
-
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
 
 
 
@@ -480,10 +472,6 @@ namespace RazerBatteryTray
 
         public override string Brand { get { return "Rapoo"; } }
 
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
-
 
 
         public override bool CanHandle(MouseBatteryInfo dev)
@@ -622,10 +610,6 @@ namespace RazerBatteryTray
 
         public override string Brand { get { return "Rapoo"; } }
 
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
-
         public override bool MatchesVidPid(int vid, int pid)
 
         {
@@ -719,10 +703,6 @@ namespace RazerBatteryTray
         public override string DriverId { get { return "BuiltIn:RapooOfficeMouse"; } }
 
         public override string Brand { get { return "Rapoo"; } }
-
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
 
         public override bool MatchesVidPid(int vid, int pid)
 
@@ -849,10 +829,6 @@ namespace RazerBatteryTray
         public override string DriverId { get { return "BuiltIn:ValkyrieMouse"; } }
 
         public override string Brand { get { return "Valkyrie"; } }
-
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
 
 
 
@@ -992,10 +968,6 @@ namespace RazerBatteryTray
 
         public override string Brand { get { return "Valkyrie"; } }
 
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
-
 
 
         public override bool CanHandle(MouseBatteryInfo dev)
@@ -1053,10 +1025,6 @@ namespace RazerBatteryTray
         public override string DriverId { get { return "BuiltIn:MchoseMouse"; } }
 
         public override string Brand { get { return "MCHOSE"; } }
-
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
 
 
 
@@ -1235,10 +1203,6 @@ namespace RazerBatteryTray
 
         public override string Brand { get { return "MCHOSE"; } }
 
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
-
 
 
         public override bool CanHandle(MouseBatteryInfo dev)
@@ -1312,10 +1276,6 @@ namespace RazerBatteryTray
         public override string DriverId { get { return "BuiltIn:NuPhyKeyboard"; } }
 
         public override string Brand { get { return "NuPhy"; } }
-
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
 
 
 
@@ -1585,10 +1545,6 @@ namespace RazerBatteryTray
 
         public override string Brand { get { return "VGN"; } }
 
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
-
 
 
         public override bool CanHandle(MouseBatteryInfo dev)
@@ -1596,8 +1552,6 @@ namespace RazerBatteryTray
         {
 
             if (dev == null) return false;
-
-            if (FdasRuntimeHelper.IsFdasDevice(dev.DeviceId)) return false;
 
             // VGN 品牌同时覆盖键盘与鼠标；本驱动只负责鼠标，键盘（Neon75 / N75 PRO / V108）必须走电量-only 路径。
             if (dev.Category != DeviceCategory.Mouse) return false;
@@ -1744,10 +1698,6 @@ namespace RazerBatteryTray
 
         public override string Brand { get { return "Apple"; } }
 
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
-
 
 
         public override bool CanHandle(MouseBatteryInfo dev)
@@ -1816,10 +1766,6 @@ namespace RazerBatteryTray
         public override string DriverId { get { return "BuiltIn:CorsairMouse"; } }
 
         public override string Brand { get { return "Corsair"; } }
-
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
 
         public override bool MatchesVidPid(int vid, int pid)
         {
@@ -1906,10 +1852,6 @@ namespace RazerBatteryTray
 
         public override string Brand { get { return "Endgame Gear"; } }
 
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
-
         public override bool CanHandle(MouseBatteryInfo dev)
         {
             if (dev == null) return false;
@@ -1951,10 +1893,6 @@ namespace RazerBatteryTray
         public override string DriverId { get { return "BuiltIn:UniversalGaming"; } }
 
         public override string Brand { get { return "UniversalGaming"; } }
-
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
 
 
 
@@ -2034,11 +1972,6 @@ namespace RazerBatteryTray
 
 
 
-        public override int Priority { get { return 100; } }
-
-
-
-        public override bool IsExternalPackage { get { return false; } }
 
 
 
@@ -2279,10 +2212,6 @@ namespace RazerBatteryTray
 
         public override string Brand { get { return "SinoWealth"; } }
 
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
-
         public override bool CanHandle(MouseBatteryInfo dev)
         {
             if (dev == null || dev.Category != DeviceCategory.Mouse) return false;
@@ -2324,10 +2253,6 @@ namespace RazerBatteryTray
         public override string DriverId { get { return LogitechMr0097Helper.DriverKey; } }
 
         public override string Brand { get { return "Logitech"; } }
-
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
 
         public override bool MatchesVidPid(int vid, int pid)
         {
@@ -2392,10 +2317,6 @@ namespace RazerBatteryTray
 
         public override string Brand { get { return "Keychron"; } }
 
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
-
         public override bool MatchesVidPid(int vid, int pid)
         {
             return vid == 0x3434 && (pid == 0xD026 || pid == 0xD060);
@@ -2433,8 +2354,6 @@ namespace RazerBatteryTray
     {
         public override string DriverId { get { return JzM5Helper.DriverKey; } }
         public override string Brand { get { return "京造"; } }
-        public override int Priority { get { return 100; } }
-        public override bool IsExternalPackage { get { return false; } }
         public override bool MatchesVidPid(int vid, int pid)
         {
             return vid == JzM5Helper.VendorIdForIsolation && pid == JzM5Helper.ReceiverPidForIsolation;
@@ -2473,10 +2392,6 @@ namespace RazerBatteryTray
         public override string DriverId { get { return "BuiltIn:Asus"; } }
 
         public override string Brand { get { return "ASUS"; } }
-
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
 
         public override bool CanHandle(MouseBatteryInfo dev)
         {
@@ -2524,10 +2439,6 @@ namespace RazerBatteryTray
         public override string DriverId { get { return VxeNearLinkDeviceHelper.DriverIdName; } }
 
         public override string Brand { get { return "VXE"; } }
-
-        public override int Priority { get { return 100; } }
-
-        public override bool IsExternalPackage { get { return false; } }
 
         public override bool MatchesVidPid(int vid, int pid)
 

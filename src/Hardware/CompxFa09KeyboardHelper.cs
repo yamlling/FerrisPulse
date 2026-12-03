@@ -704,8 +704,6 @@ namespace RazerBatteryTray
     {
         public override string DriverId { get { return CompxFa09KeyboardHelper.DriverIdValue; } }
         public override string Brand { get { return CompxFa09KeyboardHelper.NeutralBrand; } }
-        public override int Priority { get { return 100; } }
-        public override bool IsExternalPackage { get { return false; } }
 
         /// <summary>
         /// 只接管 `0x3554:0xFA09` 的键盘卡片，且必须是本助手产出的中性名或 LEOBOG 身份。

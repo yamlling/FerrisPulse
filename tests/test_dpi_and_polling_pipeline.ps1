@@ -156,7 +156,7 @@ Invoke-TestCase "4. 源码守护与通用 DpiAwareForm 继承架构" {
     $tScale = $asm.GetType("RazerBatteryTray.DpiScaleHelper", $true)
     Assert-Equal 150 ([int]$tScale.GetMethod("Scale", [Type[]]@([int], [float])).Invoke($null, @([int]100, [float]1.5))) "Scale(100,1.5)"
     $tDpiForm = $asm.GetType("RazerBatteryTray.DpiAwareForm", $true)
-    foreach ($fn in @("AboutForm", "AddDeviceWizardForm", "DevicePriorityForm", "DpiManagementDialog", "GameProcessManagerForm", "ImportAdapterDialog", "PollingRateManagementDialog", "PromptDialog", "ResetConfirmDialog")) {
+    foreach ($fn in @("AboutForm", "AddDeviceWizardForm", "DevicePriorityForm", "DpiManagementDialog", "GameProcessManagerForm", "PollingRateManagementDialog", "PromptDialog", "ResetConfirmDialog")) {
         Assert-True ($tDpiForm.IsAssignableFrom($asm.GetType("RazerBatteryTray.$fn", $true))) "$fn inherits DpiAwareForm"
     }
 

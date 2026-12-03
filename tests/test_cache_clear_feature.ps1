@@ -23,14 +23,10 @@ Invoke-TestCase "CacheClear.TargetsAndPreserveRules" {
     Assert-True ($null -ne $tManager) "CacheResetManager exists"
     Assert-Equal "Software\RazerBatteryTray" ([string]$tManager.GetField("DeviceRegistryTree", $bfPubStatic).GetValue($null)) "device tree"
     Assert-Equal "Software\FerrisPulse" ([string]$tManager.GetField("SettingsRegistryTree", $bfPubStatic).GetValue($null)) "settings tree"
-    Assert-Equal "adapters" ([string]$tManager.GetField("PreservedAdaptersFolderName", $bfPubStatic).GetValue($null)) "adapters preserved"
+    Assert-True ($null -eq $tManager.GetField("PreservedAdaptersFolderName", $bfPubStatic)) "3.0 不再保留 adapters 目录" "adapters preserved"
     Assert-Equal "FerrisPulse-Backup" ([string]$tManager.GetField("BackupRootFolderName", $bfPubStatic).GetValue($null)) "backup root name"
 
-    $isPreserved = $tManager.GetMethod("IsPreservedRoamingEntry", $bfPubStatic)
-    Assert-True ([bool]$isPreserved.Invoke($null, @("adapters"))) "adapters is preserved"
-    Assert-True ([bool]$isPreserved.Invoke($null, @("ADAPTERS"))) "case-insensitive preserve"
-    Assert-True (-not [bool]$isPreserved.Invoke($null, @("ScriptCache"))) "ScriptCache not preserved"
-    Assert-True (-not [bool]$isPreserved.Invoke($null, @($null))) "null not preserved"
+    Assert-True ($null -eq $tManager.GetMethod("IsPreservedRoamingEntry", $bfPubStatic)) "3.0 运行缓存整树清理，无保留项"
 
     # 默认路径必须落在 %LOCALAPPDATA%（备份不能放进被清理的目录里）
     $backupRoot = [string]$tManager.GetMethod("GetBackupRoot", $bfPubStatic).Invoke($null, @())
@@ -92,8 +88,8 @@ Invoke-TestCase "CacheClear.ExecuteSandboxedBackupAndDelete" {
         # 本地缓存整体删除
         Assert-True (-not (Test-Path $localCache)) "local cache dir removed"
 
-        # 漫游缓存：只保留 adapters
-        Assert-True (Test-Path (Join-Path $roamingCache "adapters\my.fp-adapter.json")) "adapters script preserved"
+        # 漫游缓存：3.0 整树清理（不再保留 adapters）
+        Assert-True (-not (Test-Path $roamingCache)) "roaming cache dir removed entirely"
         Assert-True (-not (Test-Path (Join-Path $roamingCache "ScriptCache"))) "ScriptCache removed"
         Assert-True (-not (Test-Path (Join-Path $roamingCache "runtime.bin"))) "runtime cache file removed"
 
@@ -107,14 +103,14 @@ Invoke-TestCase "CacheClear.ExecuteSandboxedBackupAndDelete" {
         Assert-True (Test-Path (Join-Path $backupDir "README.txt")) "readme written"
         $readme = [System.IO.File]::ReadAllText((Join-Path $backupDir "README.txt"), [System.Text.Encoding]::UTF8)
         Assert-True ($readme -match "还原") "readme explains restore"
-        Assert-True ($readme -match "adapters") "readme mentions adapters kept"
+        Assert-True (-not ($readme -match "adapters")) "readme no longer claims adapters kept"
         Assert-True (Test-Path (Join-Path $backupDir "LocalAppData_FerrisPulse\GameIcons\code.png")) "icon cache backed up"
 
         # 报告契约
         Assert-True ([int]$report.ClearedRegistryTrees.Count -eq 2) "two registry trees cleared"
-        Assert-True ([int]$report.PreservedPaths.Count -ge 2) "adapters + autostart preserved"
+        Assert-True ([int]$report.PreservedPaths.Count -ge 1) "autostart/shortcut preserved"
         $preservedJoined = ($report.PreservedPaths -join "|")
-        Assert-True ($preservedJoined -match "adapters") "report lists adapters"
+        Assert-True (-not ($preservedJoined -match "adapters")) "report no longer lists adapters"
         Assert-True ($preservedJoined -match "Run") "report lists autostart kept"
     } finally {
         $tManager.GetField("RegistryRootOverride", $bfPubStatic).SetValue($null, $null)

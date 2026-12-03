@@ -2,8 +2,7 @@
 // 模块名称: HardwareDriverBase.cs
 // 所属区域: Hardware (硬件驱动插件基类层)
 // 核心职责:
-//   提供 IHardwareDriver 的抽象默认实现与 VID:PID 提取辅助函数，大幅简化内置驱动封装
-//   与外部 .fp-driver.cs C# 5.0 动态脚本扩展包的编写。
+//   提供 IHardwareDriver 的抽象默认实现与 VID:PID 提取辅助函数，简化内置驱动封装。
 // 依赖关系: IHardwareDriver.cs, MouseBatteryInfo.cs
 //
 // ⚠️ AI 维护准则 (AI MAINTENANCE DIRECTIVE - DO NOT REMOVE) ⚠️:
@@ -22,23 +21,6 @@ namespace RazerBatteryTray
     {
         public abstract string DriverId { get; }
         public abstract string Brand { get; }
-
-        public virtual int Priority
-        {
-            get { return IsExternalPackage ? 300 : 100; }
-        }
-
-        public virtual bool IsExternalPackage
-        {
-            get { return false; }
-        }
-
-        private string sourceFilePath = "";
-        public virtual string SourceFilePath
-        {
-            get { return sourceFilePath; }
-            set { sourceFilePath = value ?? ""; }
-        }
 
         public virtual bool MatchesVidPid(int vid, int pid)
         {

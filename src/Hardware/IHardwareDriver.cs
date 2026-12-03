@@ -2,8 +2,7 @@
 // 模块名称: IHardwareDriver.cs
 // 所属区域: Hardware (硬件驱动插件契约层)
 // 核心职责:
-//   定义统一的外设驱动扩展包标准契约接口。无论是内置厂商驱动、FDAS v2.0 JSON 声明式扩展包，
-//   还是动态内存编译的 .fp-driver.cs 脚本扩展包，均统一实现本接口。
+//   定义统一的内置外设驱动契约接口（3.0 起只有内置驱动，扩展包引擎已物理删除）。
 // 依赖关系: MouseBatteryInfo.cs
 //
 // ⚠️ AI 维护准则 (AI MAINTENANCE DIRECTIVE - DO NOT REMOVE) ⚠️:
@@ -21,10 +20,6 @@ namespace RazerBatteryTray
     {
         string DriverId { get; }
         string Brand { get; }
-        int Priority { get; }
-        bool IsExternalPackage { get; }
-        string SourceFilePath { get; }
-
         bool CanHandle(MouseBatteryInfo dev);
         bool MatchesVidPid(int vid, int pid);
         void PopulateCapabilities(MouseBatteryInfo dev);

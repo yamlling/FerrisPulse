@@ -89,7 +89,6 @@ namespace RazerBatteryTray
         /// <summary>%APPDATA% 下的运行缓存目录名（其内 adapters 必须保留）。</summary>
         public const string RoamingCacheFolderName = "FerrisPulse";
         /// <summary>%APPDATA%\FerrisPulse 内必须保留的自定义驱动脚本目录名。</summary>
-        public const string PreservedAdaptersFolderName = "adapters";
         /// <summary>备份根目录名（位于 %LOCALAPPDATA%，刻意放在被清理目录之外）。</summary>
         public const string BackupRootFolderName = "FerrisPulse-Backup";
 
@@ -136,13 +135,6 @@ namespace RazerBatteryTray
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             if (string.IsNullOrEmpty(local)) return "";
             return Path.Combine(local, BackupRootFolderName);
-        }
-
-        /// <summary>%APPDATA%\FerrisPulse 内需要保留的条目名（当前仅自定义驱动脚本目录）。</summary>
-        public static bool IsPreservedRoamingEntry(string name)
-        {
-            if (string.IsNullOrEmpty(name)) return false;
-            return string.Equals(name, PreservedAdaptersFolderName, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -202,37 +194,18 @@ namespace RazerBatteryTray
                 }
             }
 
-            // 5. 清理 %APPDATA%\FerrisPulse 的运行缓存，保留 adapters
+            // 5. 整树清理 %APPDATA%\FerrisPulse 运行缓存（3.0 起不再保留 adapters）
             string roamingRoot = GetRoamingCacheRoot();
             if (!string.IsNullOrEmpty(roamingRoot) && Directory.Exists(roamingRoot))
             {
                 try
                 {
-                    string[] entries = Directory.GetFileSystemEntries(roamingRoot);
-                    for (int i = 0; i < entries.Length; i++)
-                    {
-                        string entry = entries[i];
-                        string leaf = Path.GetFileName(entry);
-                        if (IsPreservedRoamingEntry(leaf))
-                        {
-                            report.PreservedPaths.Add(entry);
-                            continue;
-                        }
-                        try
-                        {
-                            if (Directory.Exists(entry)) Directory.Delete(entry, true);
-                            else File.Delete(entry);
-                            report.ClearedDirectories.Add(entry);
-                        }
-                        catch (Exception ex)
-                        {
-                            report.Failures.Add("删除运行缓存失败: " + entry + " (" + ex.Message + ")");
-                        }
-                    }
+                    Directory.Delete(roamingRoot, true);
+                    report.ClearedDirectories.Add(roamingRoot);
                 }
                 catch (Exception ex)
                 {
-                    report.Failures.Add("枚举运行缓存失败: " + roamingRoot + " (" + ex.Message + ")");
+                    report.Failures.Add("删除运行缓存失败: " + roamingRoot + " (" + ex.Message + ")");
                 }
             }
 
@@ -363,7 +336,6 @@ namespace RazerBatteryTray
                 sb.AppendLine("  3. 重新启动 FerrisPulse");
                 sb.AppendLine();
                 sb.AppendLine("备注:");
-                sb.AppendLine("  · adapters\\ 自定义驱动脚本目录未被删除，无需还原");
                 sb.AppendLine("  · 自启动项与快捷方式未被移除");
                 sb.AppendLine();
                 sb.AppendLine("本次执行摘要:");
