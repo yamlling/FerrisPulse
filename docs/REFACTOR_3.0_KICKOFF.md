@@ -880,7 +880,7 @@ B3 必须等 B2（BuiltInDrivers 的文件冲突）
 | DPI 写入 | 2800 → 1600 → 3200 → 2400 → 2800，每次新进程读回 | **修复前失败、修复后全部一致**（见下） |
 | 回报率写入 | 1000Hz → 500Hz → 1000Hz | 读回一致，通过 |
 | OSD | 直接渲染 `DpiOsdForm.ShowDpi(1600…)` 并截图 | 屏幕右上角出现 `1600 DPI` 悬浮提示，约 2s 自动收起，通过 |
-| 热插拔 | 需物理拔插 | 本轮未执行；`WM_DEVICECHANGE → ResetProbeThrottle()` 由 `test_probe_throttle.ps1` 覆盖 |
+| 热插拔（事件链路） | 广播 `WM_DEVICECHANGE(DBT_DEVNODES_CHANGED)` | 应用即时重扫（372ms→161ms，`dev=2`），事件→重扫→节流复位链路通；**物理 5 次拔插**因 Windows 拒绝禁用关键 HID 设备栈（`Cannot disable critical system device`），需用户手动执行 |
 
 > **DPI 写入缺陷与修复**：`RazerMouseDriver.SetDpi` 在 `stage > 0` 时只调 `SetRazerDpiStage`（切档），从未把新 DPI 值写进档位表，UI 显示「已切换」但硬件仍是旧值（实测 1600 写入后读回 2800）。已改为「先把新值写入档位表并整表下发（`UpdateRazerHardwareStages`），无档位表时才回退单值写 + 切档」，协议 helper 未改任何报文字节。修复后 2800→1600→3200→2400→2800 全部读回一致。
 
