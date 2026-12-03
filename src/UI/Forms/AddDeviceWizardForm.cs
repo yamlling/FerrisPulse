@@ -1748,17 +1748,14 @@ namespace RazerBatteryTray
             sb.AppendLine();
 
             sb.AppendLine("## 5. 规范索引、交付自检与社区反哺");
-            sb.AppendLine("- **项目源码与文档**：GitHub `https://github.com/Ferris-echo/FerrisPulse.git` | Gitee `https://gitee.com/Ferris-echo/ferris-pulse.git`");
+            sb.AppendLine("- **项目源码与文档**：仓库根目录 `README.md`、`ARCHITECTURE.md`、`docs/AGENT_HANDBOOK.md`");
             sb.AppendLine("- **规范文档**：`docs/ADAPTER_SPECIFICATION.md`、`docs/AGENT_HANDBOOK.md`、`AGENT_RULES.md`");
             sb.AppendLine("- **交付前自检清单**：");
             sb.AppendLine("  1. `vendorId`/`productId` 与第 1 节硬件指纹完全一致；");
             sb.AppendLine("  2. 报文字节、Offset 与公式均来自真实抓包或 WebHID 源码，未凭空编造；");
             sb.AppendLine("  3. 未验证的写指令已保持关闭或留空；");
             sb.AppendLine("  4. 若输出 `.fp-driver.cs`，已确认零 C# 6+ 语法且可直接通过 .NET 4.0 编译。");
-            sb.AppendLine("- **社区反哺（输出适配文件后附带简要适配报告）**：");
-            sb.AppendLine("  - GitHub Issues / PR: https://github.com/Ferris-echo/FerrisPulse/issues");
-            sb.AppendLine("  - Gitee Issues / PR: https://gitee.com/Ferris-echo/ferris-pulse/issues");
-            sb.AppendLine("  - 作者个人邮箱直连投递: ferris.echo@gmail.com");
+            sb.AppendLine("- **社区反哺（输出适配文件后附带简要适配报告）**：附真实抓包帧与偏移说明，交由维护者归档。");
             sb.AppendLine();
             sb.AppendLine("用户将直接把你输出的 `.fp-adapter.json` 或 `.fp-driver.cs` 导入 FerrisPulse「导入扩展适配包」窗口。");
             return sb.ToString();

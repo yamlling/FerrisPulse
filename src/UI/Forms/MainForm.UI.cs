@@ -126,7 +126,7 @@ namespace RazerBatteryTray
             toolTipTop = new ToolTip();
             toolTipTop.SetToolTip(btnTopPriority, "设备优先级管理 (拖拽排序)");
             toolTipTop.SetToolTip(btnTopAddDevice, "外设接入与自定义配置向导 (主流品牌插上即可自动识别，无需手动添加)");
-            toolTipTop.SetToolTip(btnTopAbout, "关于 FerrisPulse & 赞赏支持");
+            toolTipTop.SetToolTip(btnTopAbout, "关于 FerrisPulse");
 
             // ================= CARD 1: BATTERY & DEVICE STATUS =================
             int card1Y = (int)(12 * dpiScale) + barH + (int)(10 * dpiScale);
@@ -2548,70 +2548,6 @@ namespace RazerBatteryTray
             }
         }
 
-        private void TriggerManualUpdateCheck()
-        {
-            if (ConfigManager.IsOnlineUpdateDisabled()) return;
-            UpdateManager.CheckUpdateAsync(delegate(bool success, UpdateInfo info, string error)
-            {
-                if (this.IsDisposed) return;
-                this.BeginInvoke((MethodInvoker)delegate
-                {
-                    if (!success)
-                    {
-                        if (trayIcon != null)
-                        {
-                            try { trayIcon.ShowBalloonTip(3000, "检查更新失败", "无法连接到更新服务器，请检查网络设置。", ToolTipIcon.Warning); } catch { }
-                        }
-                        return;
-                    }
-
-                    string curVer = UpdateManager.CurrentVersion;
-                    if (info != null && UpdateManager.IsNewerVersion(info.LatestVersion, curVer))
-                    {
-                        UpdateNoticeForm.ShowUpdateDialog(this, info, curVer, this.dpiScale);
-                    }
-                    else
-                    {
-                        if (trayIcon != null)
-                        {
-                            try { trayIcon.ShowBalloonTip(3000, "已是最新版本", "当前 FerrisPulse 已是最新版本 (" + curVer + ")！", ToolTipIcon.Info); } catch { }
-                        }
-                    }
-                });
-            });
-        }
-
-        private void StartPeriodicUpdateCheck()
-        {
-            // 离线构建：连定时器都不创建。
-            if (ConfigManager.IsOnlineUpdateDisabled()) return;
-            if (!ConfigManager.GetAutoCheckUpdate()) return;
-
-            // 开机延迟 10 秒低优先级静默探测，若有更新直接弹出 UpdateNoticeForm 提示用户
-            System.Windows.Forms.Timer startupCheckTimer = new System.Windows.Forms.Timer();
-            startupCheckTimer.Interval = 10000;
-            startupCheckTimer.Tick += delegate(object s, EventArgs e)
-            {
-                startupCheckTimer.Stop();
-                startupCheckTimer.Dispose();
-
-                if (!ConfigManager.GetAutoCheckUpdate()) return;
-
-                UpdateManager.CheckUpdateAsync(delegate(bool success, UpdateInfo info, string error)
-                {
-                    if (this.IsDisposed) return;
-                    string curVer = UpdateManager.CurrentVersion;
-                    if (success && info != null && UpdateManager.IsNewerVersion(info.LatestVersion, curVer))
-                    {
-                        this.BeginInvoke((MethodInvoker)delegate
-                        {
-                            UpdateNoticeForm.ShowUpdateDialog(this, info, curVer, this.dpiScale);
-                        });
-                    }
-                });
-            };
-            startupCheckTimer.Start();
-        }
 
         public List<MouseBatteryInfo> GetDeviceSwitcherDevices()
         {

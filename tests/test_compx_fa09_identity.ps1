@@ -191,9 +191,14 @@ Invoke-TestCase "CompXFa09.StaleHiddenMarkerDoesNotHideRenamedIdentity" {
     if (-not (Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }
     $markerKey = "MCHOSE:3554:FA09"
     $original = $null
-    try { $original = (Get-ItemProperty -Path $regPath -Name $markerKey -ErrorAction Stop).$markerKey } catch { $original = $null }
+    try { $original = (Get-ItemProperty -Path $regPath -Name $markerKey -ErrorAction Stop).($markerKey) } catch { $original = $null }
+    $exactKey = "LEOBOG:3554:FA09"
+    $exactOriginal = $null
+    try { $exactOriginal = (Get-ItemProperty -Path $regPath -Name $exactKey -ErrorAction Stop).($exactKey) } catch { $exactOriginal = $null }
     try {
+        Remove-ItemProperty -Path $regPath -Name $exactKey -ErrorAction SilentlyContinue
         New-ItemProperty -Path $regPath -Name $markerKey -Value 1 -PropertyType DWord -Force | Out-Null
+        [RazerBatteryTray.DeviceManager]::InvalidateHiddenDevicesCache()
         Assert-True ([RazerBatteryTray.DeviceManager]::IsDeviceHidden("LEOBOG:3554:FA09")) "variant lookup still sees legacy marker"
         Assert-True (-not [RazerBatteryTray.DeviceManager]::IsHiddenExplicitly("LEOBOG:3554:FA09")) "exact lookup ignores stale cross-namespace marker"
     } finally {
@@ -202,6 +207,10 @@ Invoke-TestCase "CompXFa09.StaleHiddenMarkerDoesNotHideRenamedIdentity" {
         } else {
             Remove-ItemProperty -Path $regPath -Name $markerKey -ErrorAction SilentlyContinue
         }
+        if ($null -ne $exactOriginal) {
+            Set-ItemProperty -Path $regPath -Name $exactKey -Value ([int]$exactOriginal)
+        }
+        [RazerBatteryTray.DeviceManager]::InvalidateHiddenDevicesCache()
     }
 }
 
@@ -403,40 +412,26 @@ Invoke-TestCase "CompXFa09.FrameDropKeepsChargingState" {
     Assert-True ($fa09.Contains("info.IsCharging = hasMemory && cachedCharging;")) "failure branch reuses cached charging state"
     Assert-True ($fa09.Contains("info.IsChargingUnknown = !hasMemory;")) "unknown only when nothing is cached"
 }
-Invoke-TestCase "OfflineBuild.OnlineUpdateIsFullyDisabled" {
-    # 离线构建：彻底剥离在线更新。所有网络入口与换版/回滚路径都必须被总开关短路。
-    $tCfg = $asm.GetType("RazerBatteryTray.ConfigManager")
-    $tUpd = $asm.GetType("RazerBatteryTray.UpdateManager")
-    Assert-True ($null -ne $tCfg) "ConfigManager exists"
-    Assert-True ($null -ne $tUpd) "UpdateManager exists"
-
-    $bfPubStatic = [System.Reflection.BindingFlags]"Public,Static"
-    $disabled = $tCfg.GetMethod("IsOnlineUpdateDisabled", $bfPubStatic)
-    Assert-True ($null -ne $disabled) "IsOnlineUpdateDisabled exists"
-    Assert-True ([bool]$disabled.Invoke($null, @())) "offline build flag is on"
-
-    # 待更新对外不可见，启动期换版与回滚一并失效
-    $hasPending = $tUpd.GetMethod("HasPendingUpdate", $bfPubStatic)
-    Assert-True (-not [bool]$hasPending.Invoke($null, @())) "HasPendingUpdate is always false in offline build"
-    $pendingProp = $tUpd.GetProperty("PendingUpdate", $bfPubStatic)
-    Assert-True ($null -eq $pendingProp.GetValue($null, $null)) "PendingUpdate never leaks a cached update"
+Invoke-TestCase "OfflineBuild.NoOnlineUpdateChainRemains" {
+    # 3.0 离线化：在线更新整链已物理删除，不再依赖任何门禁短路。
+    Assert-True ($null -eq $asm.GetType("RazerBatteryTray.UpdateManager")) "UpdateManager removed"
+    $tCfg = $asm.GetType("RazerBatteryTray.ConfigManager", $true)
+    Assert-True ($null -eq $tCfg.GetMethod("IsOnlineUpdateDisabled", [System.Reflection.BindingFlags]"Public,Static")) "offline gate flag removed"
 
     $root = Get-FerrisPulseRoot
-    $um = [System.IO.File]::ReadAllText((Join-Path $root "src\Services\UpdateManager.cs"), [System.Text.Encoding]::UTF8)
-    Assert-True ($um.Contains("if (ConfigManager.IsOnlineUpdateDisabled()) return;")) "CheckUpdateAsync short-circuits before any network call"
-    Assert-True ($um.Contains("if (ConfigManager.IsOnlineUpdateDisabled()) return null;")) "PendingUpdate getter is gated"
-    Assert-True ($um.Contains("if (ConfigManager.IsOnlineUpdateDisabled()) return false;")) "HasPendingUpdate is gated"
+    foreach ($f in @("src\Services\UpdateManager.cs", "src\UI\Forms\UpdateNoticeForm.cs", "src\UI\Forms\ChangelogHistoryForm.cs", "version.json", "release-notes.json")) {
+        Assert-True (-not (Test-Path (Join-Path $root $f))) "deleted: $f"
+    }
 
     $mui = [System.IO.File]::ReadAllText((Join-Path $root "src\UI\Forms\MainForm.UI.cs"), [System.Text.Encoding]::UTF8)
-    Assert-True ($mui.Contains("private void StartPeriodicUpdateCheck()")) "periodic check entry exists"
-    Assert-True ($mui.Contains("if (ConfigManager.IsOnlineUpdateDisabled()) return;")) "periodic/manual update entry is gated"
+    Assert-True (-not $mui.Contains("StartPeriodicUpdateCheck")) "periodic update check removed"
+    Assert-True (-not $mui.Contains("UpdateNoticeForm")) "update notice dialog removed from UI"
 
-    $about = [System.IO.File]::ReadAllText((Join-Path $root "src\UI\Forms\AboutForm.cs"), [System.Text.Encoding]::UTF8)
-    Assert-True ($about.Contains("btnCheckUpdate.Enabled = false;")) "about button is disabled in offline build"
-    Assert-True ($about.Contains("离线构建：已停用在线更新")) "about page states offline build explicitly"
+    $aboutSrc = [System.IO.File]::ReadAllText((Join-Path $root "src\UI\Forms\AboutForm.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True (-not $aboutSrc.Contains("btnCheckUpdate")) "about page has no update button"
 
-    $tray = [System.IO.File]::ReadAllText((Join-Path $root "src\UI\Forms\MainForm.Tray.cs"), [System.Text.Encoding]::UTF8)
-    Assert-True ($tray.Contains("checkUpdateMenuItem.Visible = !ConfigManager.IsOnlineUpdateDisabled();")) "tray update item hides in offline build"
+    $traySrc = [System.IO.File]::ReadAllText((Join-Path $root "src\UI\Forms\MainForm.Tray.cs"), [System.Text.Encoding]::UTF8)
+    Assert-True (-not $traySrc.Contains("checkUpdateMenuItem")) "tray menu has no update item"
 }
 
 

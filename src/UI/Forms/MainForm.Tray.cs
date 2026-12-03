@@ -613,8 +613,6 @@ namespace RazerBatteryTray
             aboutMenuItem = new ToolStripMenuItem("关于 FerrisPulse", null, (s, e) => OpenAboutForm());
             contextMenu.Items.Add(aboutMenuItem);
 
-            checkUpdateMenuItem = new ToolStripMenuItem("检查更新", null, (s, e) => OnTrayUpdateMenuItemClicked());
-            contextMenu.Items.Add(checkUpdateMenuItem);
 
             contextMenu.Items.Add(new ToolStripSeparator());
 
@@ -635,9 +633,6 @@ namespace RazerBatteryTray
                 UpdateTrayDeviceMenuItems();
             };
 
-            UpdateManager.OnPendingUpdateChanged -= OnPendingUpdateChangedHandler;
-            UpdateManager.OnPendingUpdateChanged += OnPendingUpdateChangedHandler;
-            UpdateTrayUpdateMenuItem();
 
             trayIcon = new NotifyIcon();
             trayIcon.ContextMenuStrip = contextMenu;
@@ -2107,55 +2102,9 @@ namespace RazerBatteryTray
             }
         }
 
-        private void OnPendingUpdateChangedHandler()
-        {
-            if (this.IsDisposed) return;
-            if (this.InvokeRequired)
-            {
-                this.BeginInvoke((MethodInvoker)UpdateTrayUpdateMenuItem);
-                return;
-            }
-            UpdateTrayUpdateMenuItem();
-        }
-
-        private void UpdateTrayUpdateMenuItem()
-        {
-            if (this.IsDisposed || checkUpdateMenuItem == null) return;
-            // 离线构建：托盘不出现更新入口。
-            checkUpdateMenuItem.Visible = !ConfigManager.IsOnlineUpdateDisabled();
-            if (!checkUpdateMenuItem.Visible) return;
-            var pending = UpdateManager.PendingUpdate;
-            if (pending != null && !string.IsNullOrEmpty(pending.LatestVersion) && UpdateManager.IsNewerVersion(pending.LatestVersion, UpdateManager.CurrentVersion))
-            {
-                string cleanVer = pending.LatestVersion.Trim().TrimStart('v', 'V');
-                int sp = cleanVer.IndexOf(' ');
-                if (sp > 0) cleanVer = cleanVer.Substring(0, sp);
-                checkUpdateMenuItem.Text = "查看新版本 (v" + cleanVer + ")";
-            }
-            else
-            {
-                checkUpdateMenuItem.Text = "检查更新";
-            }
-        }
-
-        private void OnTrayUpdateMenuItemClicked()
-        {
-            if (ConfigManager.IsOnlineUpdateDisabled()) return;
-            var pending = UpdateManager.PendingUpdate;
-            if (pending != null && UpdateManager.IsNewerVersion(pending.LatestVersion, UpdateManager.CurrentVersion))
-            {
-                // 0ms 秒开：直接从内存缓存打开更新弹窗，弹窗内 SWR 后台静默并发复检
-                UpdateNoticeForm.ShowUpdateDialog(this, pending, UpdateManager.CurrentVersion, this.dpiScale);
-            }
-            else
-            {
-                TriggerManualUpdateCheck();
-            }
-        }
 
         private void ExitApp()
         {
-            UpdateManager.OnPendingUpdateChanged -= OnPendingUpdateChangedHandler;
             StopDpiMonitor();
             if (trayIcon != null)
             {

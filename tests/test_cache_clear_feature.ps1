@@ -134,7 +134,7 @@ Invoke-TestCase "CacheClear.UiContractAndSharedRestart" {
 
     # About 页入口与共用重启方法
     $tAbout = $asm.GetType("RazerBatteryTray.AboutForm")
-    Assert-True ($null -ne $tAbout.GetField("lnkClearCache", $bfNonPubInst)) "about link field"
+    Assert-True ($null -ne $tAbout.GetField("btnClearCache", $bfNonPubInst)) "about button field"
     Assert-True ($null -ne $tAbout.GetMethod("OpenCacheClearDialog", $bfNonPubInst)) "about handler"
     $tReset = $asm.GetType("RazerBatteryTray.AppResetManager")
     Assert-True ($null -ne $tReset.GetMethod("RestartApplicationAndExit", $bfPubStatic)) "shared restart helper"

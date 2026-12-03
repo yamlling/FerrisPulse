@@ -52,17 +52,7 @@ namespace RazerBatteryTray
             }
             catch { }
 
-            // 1.1 清理自更新残留备份 (.old)：仅当"没有待确认更新"时才删（U2 —— .old 是唯一退路，
-            //     存在 UpdatePending 标记说明上次换版后新版本没走完主循环，必须留着它做回滚）
-            try
-            {
-                string oldBackup = Application.ExecutablePath + ".old";
-                if (File.Exists(oldBackup) && !UpdateManager.HasPendingUpdate())
-                {
-                    File.Delete(oldBackup);
-                }
-            }
-            catch { }
+            // 1.1 (3.0 离线化) 在线更新链路已物理删除，不再产生 .old 备份与回滚标记。
 
             // 2. 声明系统物理级 High-DPI 感知 (优先 Per-Monitor V2，多屏高分与自带笔记本屏切换不发虚)
             try
@@ -253,16 +243,6 @@ namespace RazerBatteryTray
                 }
             }
 
-            // 6.4 [U2] 自更新回滚检查：上次替换后新版本没走完主循环（标记仍在）→ 回滚到 .old 并重启
-            try
-            {
-                if (UpdateManager.TryRollbackPendingUpdate())
-                {
-                    ReleaseSingleInstanceMutex();
-                    return;
-                }
-            }
-            catch { }
 
             // 6.5 [P2] 一次性历史数据迁移：把原先塞在"读取自定义设备"路径里的三类脏数据纠正
             //     集中到启动时执行（幂等，凭 HKCU\Software\FerrisPulse\MigrationVersion 记录版本）

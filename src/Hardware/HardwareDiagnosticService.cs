@@ -43,6 +43,18 @@ namespace RazerBatteryTray
     public static class HardwareDiagnosticService
     {
         private const int MaxTraceCount = 150;
+
+        /// <summary>[3.0] 进程内版本号文本（在线更新链路删除后由本类自持）。</summary>
+        private static string CurrentVersionText()
+        {
+            try
+            {
+                System.Version v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+                if (v != null) return v.Major + "." + v.Minor + "." + v.Build;
+            }
+            catch { }
+            return "unknown";
+        }
         private static readonly object traceLock = new object();
         private static readonly List<string> driverTraces = new List<string>();
 
@@ -395,7 +407,7 @@ namespace RazerBatteryTray
             int activeCount = activeDevices != null ? activeDevices.Count : 0;
 
             sb.AppendLine("=== FerrisPulse 外设诊断快照 ===");
-            sb.AppendLine(string.Format("软件版本: {0}", string.IsNullOrEmpty(appVersion) ? UpdateManager.CurrentVersion : appVersion));
+            sb.AppendLine(string.Format("软件版本: {0}", string.IsNullOrEmpty(appVersion) ? CurrentVersionText() : appVersion));
             sb.AppendLine(string.Format("操作系统: {0}", string.IsNullOrEmpty(osVersion) ? Environment.OSVersion.ToString() : osVersion));
             sb.AppendLine(string.Format("采集时间: {0}", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")));
             sb.AppendLine(string.Format("已识别设备数: {0} | 过滤虚拟 HID: {1} | 过滤内置触控板: {2}", activeCount, skippedVirtualCount, skippedInternalCount));
@@ -523,7 +535,7 @@ namespace RazerBatteryTray
             List<string> traces = GetRecentDriverTraces();
 
             return FormatSnapshotText(
-                UpdateManager.CurrentVersion,
+                CurrentVersionText(),
                 Environment.OSVersion.ToString(),
                 devices,
                 endpoints,

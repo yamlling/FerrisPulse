@@ -217,48 +217,15 @@ Invoke-TestCase "5. 无极缩放助手、Secondary Dialogs 0.75x、AboutForm 与
             foreach ($ch in $c.Controls) { $q.Enqueue($ch) }
         }
         $joined = $texts -join " | "
-        Assert-True ($joined -match "Ferris-echo" -and $joined -match "FerrisPulse" -and $joined -match "检查更新" -and ($joined -notmatch "旗舰版")) "AboutForm presentation"
-
-        $lblDesc = $tAbout.GetField("lblDonateDesc", $BF).GetValue($about)
-        $descSz = [System.Windows.Forms.TextRenderer]::MeasureText($lblDesc.Text, $lblDesc.Font)
-        Assert-True ($descSz.Width -le ($tAbout.GetField("cardDonate", $BF).GetValue($about).Width - 40)) "AboutForm donate desc fits single line without orphan wrap"
-
-        $lnkQQ = $tAbout.GetField("lnkQQ", $BF).GetValue($about)
-        $lnkGit = $tAbout.GetField("lnkGithub", $BF).GetValue($about)
-        $lnkReset = $tAbout.GetField("lnkResetApp", $BF).GetValue($about)
-        $cardDonate = $tAbout.GetField("cardDonate", $BF).GetValue($about)
-        Assert-True (-not $cardDonate.Controls.Contains($lnkQQ) -and -not $cardDonate.Controls.Contains($lnkGit)) "AboutForm footer links cleanly separated outside cardDonate"
-        Assert-Equal $lnkQQ.Top $lnkGit.Top "AboutForm QQ and GitHub aligned horizontally on footer row 1"
-        Assert-True ($lnkReset.Top -gt $lnkGit.Top) "AboutForm Reset link sits cleanly below row 1"
-
-        # High-DPI overlap & Card 1 equal row gap verification
-        $lblLogo = $tAbout.GetField("lblLogo", $BF).GetValue($about)
-        $lblAuth = $tAbout.GetField("lblAuthorPrefix", $BF).GetValue($about)
-        $logoH = [System.Windows.Forms.TextRenderer]::MeasureText($lblLogo.Text, $lblLogo.Font).Height
-        Assert-True ($lblAuth.Top -ge ($lblLogo.Top + $logoH)) "AboutForm author line never overlapped by main logo heading"
-
-        $lblUpdTitle = $tAbout.GetField("lblCardUpdateTitle", $BF).GetValue($about)
-        $chkUpd = $tAbout.GetField("chkAutoUpdate", $BF).GetValue($about)
-        $lblUpdSt = $tAbout.GetField("lblUpdateStatus", $BF).GetValue($about)
-        $h1 = [System.Windows.Forms.TextRenderer]::MeasureText($lblUpdTitle.Text, $lblUpdTitle.Font).Height
-        $gap12 = $chkUpd.Top - ($lblUpdTitle.Top + $h1)
-        $gap23 = $lblUpdSt.Top - ($chkUpd.Top + $chkUpd.Height)
-        Assert-True ([Math]::Abs($gap12 - $gap23) -le 2) ("AboutForm Card 1 gaps equal: gap12=$gap12 gap23=$gap23")
-
+        Assert-True ($joined -match "FerrisPulse" -and $joined -match "版本" -and $joined -match "能力边界") "AboutForm 3.0 presentation"
+        foreach ($fld in @("lblProduct", "lblVersion", "cardScope", "cardChangelog", "scrollChangelog", "btnClearCache", "btnReset", "btnClose")) {
+            Assert-True ($null -ne $tAbout.GetField($fld, $BF)) "AboutForm field present: $fld"
+        }
+        foreach ($gone in @("cardDonate", "btnCheckUpdate", "lnkQQ", "lnkGithub", "qrPanelWeChat", "lblAuthorPrefix")) {
+            Assert-True ($null -eq $tAbout.GetField($gone, $BF)) "AboutForm legacy field removed: $gone"
+        }
         $aboutSrc = Get-Content (Join-Path $root "src\UI\Forms\AboutForm.cs") -Raw -Encoding UTF8
         Assert-True ($aboutSrc.Contains("new ResetConfirmDialog(ResolveChildDialogScale())")) "AboutForm passes ResolveChildDialogScale() to ResetConfirmDialog for 4K sizing"
-
-        # 彩蛋背卡渲染与标题栏沉浸隐藏校验
-        $getStateAbout = [System.Windows.Forms.Control].GetMethod("GetState", [System.Reflection.BindingFlags]"Instance,NonPublic")
-        $chrBar = $asm.GetType("RazerBatteryTray.DpiAwareForm", $true).GetField("modernChromeTitleBar", $BF).GetValue($about)
-        Assert-True ($null -ne $chrBar -and [bool]$getStateAbout.Invoke($chrBar, @(2))) "AboutForm front face shows chrome title bar"
-        $tAbout.GetMethod("TriggerQuantumShatter", $BF).Invoke($about, @($true)) | Out-Null
-        Assert-True (-not [bool]$getStateAbout.Invoke($chrBar, @(2))) "AboutForm Easter Egg transition hides chrome title bar"
-        $cq = $tAbout.GetField("cardQuote", $BF).GetValue($about)
-        $cqBmp = New-Object System.Drawing.Bitmap([Math]::Max(20, $cq.Width), [Math]::Max(20, $cq.Height))
-        try {
-            $cq.DrawToBitmap($cqBmp, (New-Object System.Drawing.Rectangle(0, 0, $cqBmp.Width, $cqBmp.Height)))
-        } finally { $cqBmp.Dispose() }
     } finally { $about.Dispose() }
 
     $tScroll = $asm.GetType("RazerBatteryTray.ModernDarkScrollPanel", $true)
@@ -315,12 +282,6 @@ public static class Win32StyleProbe_DwmAnim {
         Add-Type -TypeDefinition $probeType
     }
 
-    $tUpdateDlg = $asm.GetType("RazerBatteryTray.UpdateNoticeForm", $true)
-    $tHistDlg = $asm.GetType("RazerBatteryTray.ChangelogHistoryForm", $true)
-    $tUpdInfo = $asm.GetType("RazerBatteryTray.UpdateInfo", $true)
-    $mockInfo = [Activator]::CreateInstance($tUpdInfo)
-    $mockInfo.LatestVersion = "2.4.1"
-    $mockInfo.Changelog = "Test changelog"
 
     foreach ($dlgChk in @(
         @{ Name = "AboutForm"; Args = [object[]]@([float]1.0); ExpectChromeBar = $true },
@@ -332,9 +293,7 @@ public static class Win32StyleProbe_DwmAnim {
         @{ Name = "MouseRateTestDialog"; Args = [object[]]@([float]1.0); ExpectChromeBar = $true },
         @{ Name = "DpiManagementDialog"; Args = [object[]]@("Razer", [int[]]@(800, 1600), 1, $null, [float]1.0); ExpectChromeBar = $true },
         @{ Name = "PollingRateManagementDialog"; Args = [object[]]@("Razer", $ratesArr, $ratesArr, [int]1000, [float]1.0); ExpectChromeBar = $true },
-        @{ Name = "VgnKeyboardForm"; Args = [object[]]@([float]1.0); ExpectChromeBar = $true },
-        @{ Name = "UpdateNoticeForm"; Args = [object[]]@($mockInfo, "2.3.2", [float]1.0); ExpectChromeBar = $false },
-        @{ Name = "ChangelogHistoryForm"; Args = [object[]]@([float]1.0); ExpectChromeBar = $false }
+        @{ Name = "VgnKeyboardForm"; Args = [object[]]@([float]1.0); ExpectChromeBar = $true }
     )) {
         $dt = $asm.GetType("RazerBatteryTray." + $dlgChk.Name, $true)
         $dInst = [Activator]::CreateInstance($dt, $BF, $null, $dlgChk.Args, $null)
@@ -349,12 +308,6 @@ public static class Win32StyleProbe_DwmAnim {
                 Assert-True ([bool]$dpiFormType.GetField("modernChromeUseIntegratedHeroHeader", $BF).GetValue($dInst)) "$($dlgChk.Name) enables unified integrated hero header"
                 Assert-True ($bar.Height -ge 50) "$($dlgChk.Name) hero header height >= 50"
                 Assert-True ($closeBtn.NormalColor -ne [System.Drawing.Color]::Transparent) "$($dlgChk.Name) close button uses dark pill fill"
-            } elseif ($dlgChk.Name -eq "UpdateNoticeForm") {
-                $uc = $dt.GetField("btnClose", $BF).GetValue($dInst)
-                Assert-True ($null -ne $uc -and $uc.Parent.Height -ge 50 -and $uc.NormalColor -ne [System.Drawing.Color]::Transparent) "UpdateNoticeForm uses 52px hero header & dark pill close button"
-            } elseif ($dlgChk.Name -eq "ChangelogHistoryForm") {
-                $hc = $dt.GetField("btnCloseTop", $BF).GetValue($dInst)
-                Assert-True ($null -ne $hc -and $hc.Parent.Height -ge 50 -and $hc.NormalColor -ne [System.Drawing.Color]::Transparent) "ChangelogHistoryForm uses 52px hero header & dark pill close button"
             }
             $h = $dInst.Handle
             $st = [Win32StyleProbe_DwmAnim]::GetWindowLong($h, -16)

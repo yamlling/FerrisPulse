@@ -336,7 +336,7 @@ Invoke-TestCase "6. AI 提示词导出、向导卡片与 UI 零硬编码解耦�
 
     $prompt = [string]$tWiz.GetMethod("GetAiAdaptationPrompt", $BF, $null, [Type]::EmptyTypes, $null).Invoke($null, @())
     Assert-True ($prompt.Contains("FDAS v2.0") -and $prompt.Contains(".fp-driver.cs") -and $prompt.Contains("WebHID") -and $prompt.Contains("AGENT_HANDBOOK.md")) "AI prompt contents"
-    Assert-True ($prompt.Contains("ferris.echo@gmail.com") -and -not $prompt.Contains("2949225840")) "AI prompt unified author email"
+    Assert-True (-not $prompt.Contains("ferris.echo@gmail.com") -and -not $prompt.Contains("gitee.com")) "AI prompt carries no author contact"
     Assert-True (-not $prompt.Contains("Razer DeathAdder V4 Pro (2.4G)")) "Buggy DeathAdder V4 Pro sample removed"
 
     $mJson = [regex]::Match($prompt, '(?s)```json\s*(\{.*?\})\s*```')
@@ -448,13 +448,10 @@ Invoke-TestCase "8. 只读外设诊断快照引擎、隐私脱敏、大厂白名
     try {
         Assert-True ($null -eq $tAbout.GetField("lnkDiagnostic", $BF)) "AboutForm removed lnkDiagnostic"
         Assert-True ($null -eq $tAbout.GetField("lnkChangelogHistory", $BF)) "AboutForm removed lnkChangelogHistory"
-        $btnCheck = $tAbout.GetField("btnCheckUpdate", $BF).GetValue($about)
-        $cardUpd = $tAbout.GetField("cardUpdate", $BF).GetValue($about)
-        $lnkGit = $tAbout.GetField("lnkGithub", $BF).GetValue($about)
-        $lnkReset = $tAbout.GetField("lnkResetApp", $BF).GetValue($about)
-        Assert-True ($null -ne $btnCheck -and $null -ne $cardUpd -and $cardUpd.Controls.Contains($btnCheck)) "AboutForm unified btnCheckUpdate inside cardUpdate"
+        Assert-True ($null -eq $tAbout.GetField("btnCheckUpdate", $BF)) "AboutForm removed update button"
+        Assert-True ($null -ne $tAbout.GetField("cardChangelog", $BF)) "AboutForm has local changelog card"
+        Assert-True ($null -ne $tAbout.GetField("btnClearCache", $BF)) "AboutForm keeps cache reset entry"
         Assert-True ($about.ClientSize.Width -eq 600 -and $about.ClientSize.Height -eq 668) "AboutForm keeps invariant 600x668 size"
-        Assert-True ($lnkReset.Top -gt $lnkGit.Top) "AboutForm footer reset link below GitHub"
     } finally { $about.Dispose() }
 }
 

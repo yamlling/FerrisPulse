@@ -15,11 +15,11 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 
 [assembly: AssemblyTitle("FerrisPulse · 灵脉")]
-[assembly: AssemblyDescription("多品牌电竞外设电量管家与独占感知引擎")]
+[assembly: AssemblyDescription("鼠标与键盘电量/DPI/回报率管家（离线单机版）")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("Ferris-echo")]
+[assembly: AssemblyCompany("")]
 [assembly: AssemblyProduct("FerrisPulse · 灵脉")]
-[assembly: AssemblyCopyright("Copyright © 2026 Ferris-echo. All rights reserved.")]
+[assembly: AssemblyCopyright("Licensed under the terms in LICENSE.")]
 [assembly: AssemblyTrademark("FerrisPulse")]
 [assembly: AssemblyCulture("")]
 
