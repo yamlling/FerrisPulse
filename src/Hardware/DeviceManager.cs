@@ -1685,6 +1685,26 @@ namespace RazerBatteryTray
             return dev;
         }
 
+        /// <summary>0x3554:0xFA09 家族是否在场：已出卡片，或端点仍在（键盘休眠时 CompX 取不到芯片身份）。</summary>
+        private static bool HasCompxFa09Card(List<MouseBatteryInfo> list)
+        {
+            if (list == null) return false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                MouseBatteryInfo d = list[i];
+                if (d == null) continue;
+                if (string.Equals(d.DriverId, CompxFa09KeyboardHelper.DriverIdValue, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!string.IsNullOrEmpty(d.DeviceName) &&
+                        d.DeviceName.IndexOf("MCHOSE", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+                    return true;
+                }
+            }
+            // 端点在场即视为该家族在场：休眠键盘的 MCHOSE 0x55 帧必然无应答，
+            // 跳过 G75 子探测可省下 ~1.7s 超时阶梯（CompX 0x4A 帧仍照常读电量）。
+            return HidTransport.Enumerate(CompxFa09KeyboardHelper.VendorId, CompxFa09KeyboardHelper.ProductId).Count > 0;
+        }
+
         /// <summary>[B5] 设备插拔后立即解除负结果节流。</summary>
         public static void ResetProbeThrottle()
         {
@@ -2037,7 +2057,8 @@ namespace RazerBatteryTray
             // 2.96 Query MCHOSE (G87 V2 tri-mode mechanical keyboard + CompX 公版 0xFA09 键盘族)
             try
             {
-                var mchoseDevices = RunThrottledProbe(scanTimer, "Mchose", MchoseDeviceHelper.QueryAllMchoseDevices);
+                bool compxFa09Claimed = HasCompxFa09Card(list);
+            var mchoseDevices = RunThrottledProbe(scanTimer, "Mchose", delegate { return MchoseDeviceHelper.QueryAllMchoseDevices(compxFa09Claimed); });
                 if (mchoseDevices != null && mchoseDevices.Count > 0)
                 {
                     foreach (var dev in mchoseDevices)

@@ -778,7 +778,14 @@ namespace RazerBatteryTray
 
         public static List<MouseBatteryInfo> QueryAllMchoseDevices()
         {
-            List<MouseBatteryInfo> result = QueryAllG87AndG75Devices();
+            return QueryAllMchoseDevices(false);
+        }
+
+        /// <summary>[3.0 共享 PID] skipSharedCompxG75=true 时跳过 3554:FA09 的 G75 子探测：
+        /// 该端点已被 CompX 公版助手确权时，MCHOSE 的 0x55 帧必然无应答，只会跑满 ~1.9s 超时阶梯。</summary>
+        public static List<MouseBatteryInfo> QueryAllMchoseDevices(bool skipSharedCompxG75)
+        {
+            List<MouseBatteryInfo> result = QueryAllG87AndG75Devices(skipSharedCompxG75);
             result.AddRange(QueryAllZ75sDevices());
             return result;
         }
@@ -855,7 +862,7 @@ namespace RazerBatteryTray
             return candidates;
         }
 
-        private static List<MouseBatteryInfo> QueryAllG87AndG75Devices()
+        private static List<MouseBatteryInfo> QueryAllG87AndG75Devices(bool skipSharedCompxG75)
         {
             lock (hidLock)
             {
@@ -866,7 +873,7 @@ namespace RazerBatteryTray
                 lastQueryTime = DateTime.Now;
 
                 List<MouseBatteryInfo> result = new List<MouseBatteryInfo>();
-                AppendG75Device(result);
+                if (!skipSharedCompxG75) AppendG75Device(result);
 
                 // 蓝牙形态优先：键盘切到蓝牙后，2.4G 接收器通常仍插在机器上但已断链，
                 // 此时 0x55 通道只会回忙标志或干脆无应答。若同一把键盘的 BLE 节点在线，
