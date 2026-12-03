@@ -32,7 +32,7 @@
 4. **模块化工程架构**: 禁止单文件巨石化，严格分层存放于 `src/Core/`, `src/Hardware/`, `src/Models/`, `src/Services/`, `src/UI/`。
 5. **任务栏自愈与自启动守护**: 必须维护双通道自启动与 `WM_TASKBARCREATED` 托盘重建自愈逻辑；桌面图标绝不静默自建，严格由用户托盘手动触发。
 6. **维护准则注释保留**: 每个代码文件头部必须永久保留 `// ⚠️ AI 维护准则 (AI MAINTENANCE DIRECTIVE - DO NOT REMOVE) ⚠️`。
-7. **工作区锁定与文件卫生规范**: 唯一合法工作区为 `D:\FerrisPulse · 灵脉\`；根目录严禁倾倒临时文件；严禁向 Git 仓库提交二进制（`*.exe`, `*.zip` 等）。
+7. **工作区锁定与文件卫生规范**: 唯一合法工作区为 `C:\Users\60972\Desktop\FerrisPulse\`；根目录严禁倾倒临时文件；严禁向 Git 仓库提交二进制（`*.exe`, `*.zip` 等）。
 8. **DWM 原生弹窗动效与抗白框**: 严禁 `AnimateWindow` 软件模拟；呼出采用 `this.RecreateHandle()` 重置呈现状态机，重现原生平滑展开微光，拦截 `WM_ERASEBKGND` 彻底消除浅色底色闪烁。
 9. **键盘 HID 0 权限握手与精确端点隔离**: 键盘 HID 句柄必须传权限 `0`（`FILE_READ_ATTRIBUTES`）避开 Windows 内核防监听独占锁；同厂公版 VID（如 CompX `0x3554`）必须联合校验 `VID + PID + UsagePage/Usage + 精确 Input/Output 长度` 实行物理隔离，并过滤 `HIDI2C` 内置触控板。
 10. **自动化测试防锁死铁律**: 测试脚本加载二进制必须采用 `[System.IO.File]::ReadAllBytes` 全内存反射装配，严禁 `Add-Type -Path` 产生强互斥文件句柄锁死导致 `CS0016` 编译报错。

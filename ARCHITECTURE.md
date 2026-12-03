@@ -8,14 +8,14 @@
 ## 1. 系统目录拓扑与功能认知地图 (Cognitive Map)
 
 ```
-D:\FerrisPulse · 灵脉\
+C:\Users\60972\Desktop\FerrisPulse\
 ├── FerrisPulse.exe             [单一原生二进制可执行文件]
 ├── app.ico                     [程序主图标]
 ├── build.bat                   [单命令模块化极速构建脚本]
 ├── AGENT_RULES.md              [AI 行为准则与高分屏规范]
 └── src\
     ├── Properties\             [程序集版本信息与 PE 元数据]
-    │   └── AssemblyInfo.cs     [Windows PE 元数据、版本号 4.0.0.0、版权与产品信息]
+    │   └── AssemblyInfo.cs     [Windows PE 元数据、版本号 2.4.2.0、版权与产品信息]
     │
     ├── Core\                   [系统核心中枢]
     │   ├── Program.cs          [应用入口、全局 Mutex 防多开、目录重置、异常兜底]
