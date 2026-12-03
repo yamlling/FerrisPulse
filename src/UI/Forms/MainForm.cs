@@ -680,9 +680,7 @@ namespace RazerBatteryTray
 
         // Universal Keyboard Controls
 
-        private ThreeLocksHudControl hudThreeLocks;
 
-        private ModernButton btnUniversalWinLock;
 
         private ModernButton btnKeyTestSpeed;
 
@@ -710,8 +708,6 @@ namespace RazerBatteryTray
 
         private ModernButton btnNuphyAutoSleep;
 
-        private ModernButton btnNuphyWinLock;
-
         private ModernButton btnNuphyBacklight;
 
         private ModernButton btnNuphySidelight;
@@ -733,8 +729,6 @@ namespace RazerBatteryTray
         // NuPhy Tray Dynamic Items
 
         private ToolStripMenuItem nuphySleepMenuItem;
-
-        private ToolStripMenuItem nuphyWinLockMenuItem;
 
         private ToolStripMenuItem nuphyBacklightMenu;
 

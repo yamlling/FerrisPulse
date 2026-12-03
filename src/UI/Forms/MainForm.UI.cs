@@ -542,43 +542,6 @@ namespace RazerBatteryTray
             };
             cardPerformance.Controls.Add(btnGamepadJoyCpl);
 
-            // Universal Keyboard Interactive Controls
-            hudThreeLocks = new ThreeLocksHudControl();
-            hudThreeLocks.DpiScale = dpiScale;
-            hudThreeLocks.Visible = false;
-            cardPerformance.Controls.Add(hudThreeLocks);
-
-            btnUniversalWinLock = new ModernButton();
-            btnUniversalWinLock.Text = "🛡️ Win 键防误触: 未锁定";
-            btnUniversalWinLock.Font = new Font("Microsoft YaHei UI", 8.5F);
-            btnUniversalWinLock.NormalColor = Color.FromArgb(28, 32, 44);
-            btnUniversalWinLock.HoverColor = Color.FromArgb(42, 48, 64);
-            btnUniversalWinLock.PressedColor = Color.FromArgb(20, 24, 34);
-            btnUniversalWinLock.BorderColor = Color.FromArgb(50, 58, 76);
-            btnUniversalWinLock.TextColor = Color.FromArgb(190, 200, 220);
-            btnUniversalWinLock.CornerRadius = (int)(6 * dpiScale);
-            btnUniversalWinLock.Cursor = Cursors.Hand;
-            btnUniversalWinLock.Visible = false;
-            btnUniversalWinLock.Click += (s, e) => {
-                bool nextState = !UniversalWinLockHelper.IsLocked;
-                UniversalWinLockHelper.SetLock(nextState);
-                if (UniversalWinLockHelper.IsLocked)
-                {
-                    btnUniversalWinLock.Text = "🔒 Win 键已锁定 (防误触)";
-                    btnUniversalWinLock.NormalColor = Color.FromArgb(40, 20, 24);
-                    btnUniversalWinLock.BorderColor = Color.FromArgb(255, 82, 82);
-                    btnUniversalWinLock.TextColor = Color.FromArgb(255, 100, 100);
-                }
-                else
-                {
-                    btnUniversalWinLock.Text = "🛡️ Win 键防误触: 未锁定";
-                    btnUniversalWinLock.NormalColor = Color.FromArgb(28, 32, 44);
-                    btnUniversalWinLock.BorderColor = Color.FromArgb(50, 58, 76);
-                    btnUniversalWinLock.TextColor = Color.FromArgb(190, 200, 220);
-                }
-            };
-            cardPerformance.Controls.Add(btnUniversalWinLock);
-
             btnKeyTestSpeed = new ModernButton();
             btnKeyTestSpeed.Text = "⚡ 全键无冲与触发测速仪 (NKRO)";
             btnKeyTestSpeed.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
@@ -748,34 +711,6 @@ namespace RazerBatteryTray
                 });
             };
             cardPerformance.Controls.Add(btnNuphyAutoSleep);
-
-            btnNuphyWinLock = new ModernButton();
-            btnNuphyWinLock.Text = "🔓 Win键锁定: 关闭";
-            btnNuphyWinLock.Font = new Font("Microsoft YaHei UI", 8.8F, FontStyle.Bold, GraphicsUnit.Point);
-            btnNuphyWinLock.Location = new Point(cPad + dualBtnW + dualBtnGap, r1Y);
-            btnNuphyWinLock.Size = new Size(dualBtnW, segH);
-            btnNuphyWinLock.CornerRadius = (int)(6 * dpiScale);
-            btnNuphyWinLock.Cursor = Cursors.Hand;
-            btnNuphyWinLock.Visible = false;
-            btnNuphyWinLock.Click += (s, e) => {
-                var dev = selectedDevice ?? GetPrimaryDevice();
-                var act = GetDeviceToggleAction(dev, 1, "win_lock");
-                bool newLock = act != null ? !(act.BoolValue || act.IntValue != 0) : true;
-                if (act != null) { act.BoolValue = newLock; act.IntValue = newLock ? 1 : 0; }
-                string actId = act != null ? act.ActionId : "win_lock";
-                ThreadPool.QueueUserWorkItem(_ => {
-                    HardwareCommandBus.ExecuteCustomAction(dev, actId, newLock ? 1 : 0);
-                    try
-                    {
-                        this.BeginInvoke(new Action(() => {
-                            ApplyNuphySettingsToUI();
-                            UpdateTrayDeviceMenuItems();
-                        }));
-                    }
-                    catch { }
-                });
-            };
-            cardPerformance.Controls.Add(btnNuphyWinLock);
 
             // Row 2: 键盘背光开关 + 前置灯带开关
             btnNuphyBacklight = new ModernButton();
@@ -2769,11 +2704,6 @@ namespace RazerBatteryTray
                     tileRapooDpi.Location = new Point(perfPad, (int)(38 * dpiScale));
                     tileRapooDpi.Size = new Size(perfSecW, (int)(74 * dpiScale));
                 }
-                if (hudThreeLocks != null)
-                {
-                    hudThreeLocks.DpiScale = dpiScale;
-                }
-                if (sliderNuphyBrightness != null)
                 {
                     sliderNuphyBrightness.DpiScale = dpiScale;
                 }
@@ -2789,13 +2719,6 @@ namespace RazerBatteryTray
                     btnNuphyAutoSleep.Size = new Size(dualBtnW, perfSegH);
                     btnNuphyAutoSleep.CornerRadius = (int)(6 * dpiScale);
                 }
-                if (btnNuphyWinLock != null)
-                {
-                    btnNuphyWinLock.Location = new Point(perfPad + dualBtnW + dualBtnGap, nuphyR1Y);
-                    btnNuphyWinLock.Size = new Size(dualBtnW, perfSegH);
-                    btnNuphyWinLock.CornerRadius = (int)(6 * dpiScale);
-                }
-                if (btnNuphyBacklight != null)
                 {
                     btnNuphyBacklight.Location = new Point(perfPad, nuphyR2Y);
                     btnNuphyBacklight.Size = new Size(dualBtnW, perfSegH);
@@ -3061,15 +2984,10 @@ namespace RazerBatteryTray
                         tileRapooDpi.Location = new Point(pad, (int)(36 * dpiScale));
                         tileRapooDpi.Size = new Size(secW, (int)(62 * dpiScale));
                     }
-                    if (hudThreeLocks != null)
-                    {
-                        hudThreeLocks.SetBounds(pad, (int)(104 * dpiScale), secW, (int)(28 * dpiScale));
-                    }
                     int btnW = (secW - (int)(8 * dpiScale)) / 2;
                     int btnH = (int)(32 * dpiScale);
                     int row1Y = (int)(140 * dpiScale);
                     int row2Y = (int)(180 * dpiScale);
-                    if (btnUniversalWinLock != null) btnUniversalWinLock.SetBounds(pad, row1Y, btnW, btnH);
                     if (btnKeyTestSpeed != null) btnKeyTestSpeed.SetBounds(pad + btnW + (int)(8 * dpiScale), row1Y, btnW, btnH);
                     if (btnKeyboardSettings != null) btnKeyboardSettings.SetBounds(pad, row2Y, secW, btnH);
                     ConfigureAtkLightingControl(info, secW, btnW, row2Y, btnH);

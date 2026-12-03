@@ -2678,7 +2678,6 @@ namespace RazerBatteryTray
         private void HideNuphyControls()
         {
             if (btnNuphyAutoSleep != null) btnNuphyAutoSleep.Visible = false;
-            if (btnNuphyWinLock != null) btnNuphyWinLock.Visible = false;
             if (btnNuphyBacklight != null) btnNuphyBacklight.Visible = false;
             if (btnNuphySidelight != null) btnNuphySidelight.Visible = false;
             if (lblNuphyBrightTitle != null) lblNuphyBrightTitle.Visible = false;
@@ -2749,29 +2748,6 @@ namespace RazerBatteryTray
                     btnNuphyAutoSleep.PressedColor = Color.FromArgb(22, 26, 34);
                     btnNuphyAutoSleep.BorderColor = Color.FromArgb(60, 68, 86);
                     btnNuphyAutoSleep.ForeColor = Color.FromArgb(175, 185, 205);
-                }
-            }
-
-            if (btnNuphyWinLock != null)
-            {
-                btnNuphyWinLock.Visible = true;
-                if (s.WinLock)
-                {
-                    btnNuphyWinLock.Text = "🔒 Win键锁定: 开启";
-                    btnNuphyWinLock.NormalColor = Color.FromArgb(40, 0, 229, 255);
-                    btnNuphyWinLock.HoverColor = Color.FromArgb(55, 0, 229, 255);
-                    btnNuphyWinLock.PressedColor = Color.FromArgb(65, 0, 229, 255);
-                    btnNuphyWinLock.BorderColor = cyan;
-                    btnNuphyWinLock.ForeColor = cyan;
-                }
-                else
-                {
-                    btnNuphyWinLock.Text = "🔓 Win键锁定: 关闭";
-                    btnNuphyWinLock.NormalColor = Color.FromArgb(28, 32, 42);
-                    btnNuphyWinLock.HoverColor = Color.FromArgb(40, 46, 60);
-                    btnNuphyWinLock.PressedColor = Color.FromArgb(22, 26, 34);
-                    btnNuphyWinLock.BorderColor = Color.FromArgb(60, 68, 86);
-                    btnNuphyWinLock.ForeColor = Color.FromArgb(175, 185, 205);
                 }
             }
 
@@ -2963,8 +2939,6 @@ namespace RazerBatteryTray
             if (btnRateManage != null) btnRateManage.Visible = false;
             if (btnGamepadVibrate != null) btnGamepadVibrate.Visible = false;
             if (btnGamepadJoyCpl != null) btnGamepadJoyCpl.Visible = false;
-            if (hudThreeLocks != null) hudThreeLocks.Visible = false;
-            if (btnUniversalWinLock != null) btnUniversalWinLock.Visible = false;
             if (btnKeyTestSpeed != null) btnKeyTestSpeed.Visible = false;
             if (btnKeyboardSettings != null) btnKeyboardSettings.Visible = false;
             if (btnAtkLighting != null) btnAtkLighting.Visible = false;
@@ -3092,7 +3066,6 @@ namespace RazerBatteryTray
                     if (lblPerfTitle != null) lblPerfTitle.Text = "NuPhy 专属硬件控制台";
 
                     if (btnNuphyAutoSleep != null) btnNuphyAutoSleep.Visible = true;
-                    if (btnNuphyWinLock != null) btnNuphyWinLock.Visible = true;
                     if (btnNuphyBacklight != null) btnNuphyBacklight.Visible = true;
                     if (btnNuphySidelight != null) btnNuphySidelight.Visible = true;
                     if (lblNuphyBrightTitle != null) lblNuphyBrightTitle.Visible = true;
@@ -3163,38 +3136,12 @@ namespace RazerBatteryTray
                         tileRapooDpi.Invalidate();
                     }
 
-                    // Three Locks HUD
-                    if (hudThreeLocks != null)
-                    {
-                        hudThreeLocks.Visible = true;
-                        hudThreeLocks.SetBounds((int)(16 * dpiScale), (int)(104 * dpiScale), secW, (int)(28 * dpiScale));
-                        hudThreeLocks.CheckStatus();
-                    }
 
                     int btnW = (secW - (int)(8 * dpiScale)) / 2;
                     int btnH = (int)(32 * dpiScale);
                     int row1Y = (int)(140 * dpiScale);
                     int row2Y = (int)(180 * dpiScale);
 
-                    if (btnUniversalWinLock != null)
-                    {
-                        btnUniversalWinLock.Visible = true;
-                        btnUniversalWinLock.SetBounds((int)(16 * dpiScale), row1Y, btnW, btnH);
-                        if (UniversalWinLockHelper.IsLocked)
-                        {
-                            btnUniversalWinLock.Text = "🔒 Win 键已锁定 (防误触)";
-                            btnUniversalWinLock.NormalColor = Color.FromArgb(40, 20, 24);
-                            btnUniversalWinLock.BorderColor = Color.FromArgb(255, 82, 82);
-                            btnUniversalWinLock.TextColor = Color.FromArgb(255, 100, 100);
-                        }
-                        else
-                        {
-                            btnUniversalWinLock.Text = "🛡️ Win 键防误触: 未锁定";
-                            btnUniversalWinLock.NormalColor = Color.FromArgb(28, 32, 44);
-                            btnUniversalWinLock.BorderColor = Color.FromArgb(50, 58, 76);
-                            btnUniversalWinLock.TextColor = Color.FromArgb(190, 200, 220);
-                        }
-                    }
                     if (btnKeyTestSpeed != null)
                     {
                         btnKeyTestSpeed.Visible = true;

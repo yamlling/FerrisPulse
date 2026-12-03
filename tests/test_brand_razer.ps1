@@ -286,8 +286,6 @@ Invoke-TestCase "Razer.UiKeyboardVsMouseRouting" {
         Assert-True (-not $tMain.GetField("lblDpiTitle", $bfNonPubInst).GetValue($form).Visible) "Keyboard hides lblDpiTitle"
         Assert-True (-not $tMain.GetField("btnDpiManage", $bfNonPubInst).GetValue($form).Visible) "Keyboard hides btnDpiManage"
         Assert-True ($tMain.GetField("tileRapooDpi", $bfNonPubInst).GetValue($form).Visible) "Keyboard shows status tile"
-        Assert-True ($tMain.GetField("hudThreeLocks", $bfNonPubInst).GetValue($form).Visible) "Keyboard shows ThreeLocks"
-        Assert-True ($tMain.GetField("btnUniversalWinLock", $bfNonPubInst).GetValue($form).Visible) "Keyboard shows WinLock"
         Assert-True ($tMain.GetField("btnKeyTestSpeed", $bfNonPubInst).GetValue($form).Visible) "Keyboard shows KeyTestSpeed"
         Assert-True ($tMain.GetField("btnKeyboardSettings", $bfNonPubInst).GetValue($form).Visible) "Keyboard shows KeyboardSettings"
         Assert-True (-not $tMain.GetField("dpiMenu", $bfNonPubInst).GetValue($form).Visible) "Keyboard hides tray dpiMenu"
@@ -299,7 +297,6 @@ Invoke-TestCase "Razer.UiKeyboardVsMouseRouting" {
 
         Assert-True ($tMain.GetField("lblDpiTitle", $bfNonPubInst).GetValue($form).Visible) "Mouse shows lblDpiTitle"
         Assert-True ($tMain.GetField("lblRateTitle", $bfNonPubInst).GetValue($form).Visible) "Mouse shows lblRateTitle"
-        Assert-True (-not $tMain.GetField("hudThreeLocks", $bfNonPubInst).GetValue($form).Visible) "Mouse hides ThreeLocks"
     } finally {
         $form.Dispose()
     }

@@ -42,7 +42,6 @@ namespace RazerBatteryTray
             public int PollingRateCode; // 1=125, 2=250, 3=500, 4=1000
             public int SleepMinutes;
             public bool SleepEnabled;
-            public bool WinLock;
             public bool BacklightEnabled;
             public int BacklightBrightness;
             public bool SidelightEnabled;
@@ -58,7 +57,6 @@ namespace RazerBatteryTray
                 PollingRateCode = 4;
                 SleepMinutes = 6;
                 SleepEnabled = true;
-                WinLock = false;
                 BacklightEnabled = true;
                 BacklightBrightness = 100;
                 SidelightEnabled = true;
@@ -108,9 +106,6 @@ namespace RazerBatteryTray
                         var sEn = key.GetValue("SleepEnabled");
                         if (sEn != null) CachedHardwareSettings.SleepEnabled = Convert.ToInt32(sEn) != 0;
 
-                        var sWin = key.GetValue("WinLock");
-                        if (sWin != null) CachedHardwareSettings.WinLock = Convert.ToInt32(sWin) != 0;
-
                         var sBackEn = key.GetValue("BacklightEnabled");
                         if (sBackEn != null) CachedHardwareSettings.BacklightEnabled = Convert.ToInt32(sBackEn) != 0;
 
@@ -153,7 +148,6 @@ namespace RazerBatteryTray
                             key.SetValue("PollingRateCode", CachedHardwareSettings.PollingRateCode);
                             key.SetValue("SleepMinutes", CachedHardwareSettings.SleepMinutes);
                             key.SetValue("SleepEnabled", CachedHardwareSettings.SleepEnabled ? 1 : 0);
-                            key.SetValue("WinLock", CachedHardwareSettings.WinLock ? 1 : 0);
                             key.SetValue("BacklightEnabled", CachedHardwareSettings.BacklightEnabled ? 1 : 0);
                             key.SetValue("BacklightBrightness", CachedHardwareSettings.BacklightBrightness);
                             key.SetValue("SidelightEnabled", CachedHardwareSettings.SidelightEnabled ? 1 : 0);
@@ -406,8 +400,6 @@ namespace RazerBatteryTray
 
                     if (s.SleepMinutes == 0) s.SleepMinutes = 6;
 
-                    s.WinLock = (s.RawWin & 0x01) != 0;
-
                     s.BacklightBrightness = fResp[9 + 9];
                     s.BacklightEnabled = (s.BacklightBrightness > 0);
 
@@ -424,38 +416,6 @@ namespace RazerBatteryTray
             return false;
         }
 
-        public static bool SetWinLock(bool lockWin)
-        {
-            if (HardwareCommandBus.IsHardwareSandboxActive) return false;
-            try
-            {
-                string path = FindNuphyCommandEndpoint();
-                if (string.IsNullOrEmpty(path)) return false;
-
-                var s = CachedHardwareSettings ?? new NuphyHardwareSettings();
-                s.WinLock = lockWin;
-
-                byte newWin = (byte)((s.RawWin & ~0x01) | (lockWin ? 0x01 : 0x00));
-                s.RawWin = newWin;
-
-                bool anyOk = false;
-                int[] modesToUpdate = new int[] { 0, 1, 2, 3 };
-                for (int i = 0; i < modesToUpdate.Length; i++)
-                {
-                    int m = modesToUpdate[i];
-                    ushort baseOffset = (ushort)(m * 64);
-                    byte[] payload = new byte[] { s.RawRate, s.RawSleep, newWin, s.RawOpt };
-                    byte[] resp = SendNuphyCommand(path, 0x06, (ushort)(baseOffset + 4), 4, payload, 50);
-                    if (resp != null) anyOk = true;
-                }
-
-                CachedHardwareSettings = s;
-                SaveHardwareCache();
-                return anyOk;
-            }
-            catch { }
-            return false;
-        }
 
         public static bool SetAutoSleep(bool enable)
         {

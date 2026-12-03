@@ -50,7 +50,7 @@ Invoke-TestCase "2. BuiltInDrivers 能力矩阵、通用池隔离、Merge 与 Ha
     $nuphy = [Activator]::CreateInstance($tInfo)
     $nuphy.Brand = "NuPhy"; $nuphy.DeviceId = "NuPhy:WH80"; $nuphy.Category = [Enum]::Parse($tCat, "Keyboard")
     $tReg.GetMethod("EnsureCapabilitiesInitialized").Invoke($null, @($nuphy)) | Out-Null
-    Assert-Equal 5 $nuphy.Capabilities.CustomActions.Count "NuPhy 5 custom actions"
+    Assert-Equal 4 $nuphy.Capabilities.CustomActions.Count "NuPhy 4 custom actions (3.0 去除 Win锁定)"
 
     $tUniv = $asm.GetType("RazerBatteryTray.UniversalGamingDeviceHelper", $true)
     $mIsSup = $tUniv.GetMethod("IsSupportedGamingDevice")

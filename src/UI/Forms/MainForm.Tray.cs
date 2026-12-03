@@ -398,27 +398,6 @@ namespace RazerBatteryTray
             nuphySleepMenuItem.Visible = false;
             contextMenu.Items.Add(nuphySleepMenuItem);
 
-            nuphyWinLockMenuItem = new ToolStripMenuItem("Win键锁定: 已关闭");
-            nuphyWinLockMenuItem.Click += (s, e) => {
-                var dev = ResolveTrayContextDevice();
-                var act = GetDeviceToggleAction(dev, 1, "win_lock");
-                bool newLock = act != null ? !(act.BoolValue || act.IntValue != 0) : true;
-                string actId = act != null ? act.ActionId : "win_lock";
-                ThreadPool.QueueUserWorkItem(_ => {
-                    HardwareCommandBus.ExecuteCustomAction(dev, actId, newLock ? 1 : 0);
-                    try
-                    {
-                        this.BeginInvoke(new Action(() => {
-                            ApplyNuphySettingsToUI();
-                            UpdateTrayDeviceMenuItems();
-                        }));
-                    }
-                    catch { }
-                });
-            };
-            nuphyWinLockMenuItem.Visible = false;
-            contextMenu.Items.Add(nuphyWinLockMenuItem);
-
             nuphyBacklightMenu = new ToolStripMenuItem("键盘背光调节");
             ConfigureSubMenuDropDown(nuphyBacklightMenu.DropDown);
             int[] brightPresets = new int[] { 0, 25, 50, 75, 100 };
@@ -1060,15 +1039,6 @@ namespace RazerBatteryTray
                             nuphySleepMenuItem.Text = en ? (actSleep.Title + ": 已开启") : (actSleep.Title + ": 已关闭 (常亮)");
                         }
                     }
-                    if (nuphyWinLockMenuItem != null)
-                    {
-                        nuphyWinLockMenuItem.Visible = (actWin != null);
-                        if (actWin != null)
-                        {
-                            bool en = actWin.BoolValue || actWin.IntValue != 0;
-                            nuphyWinLockMenuItem.Text = en ? (actWin.Title + ": 已开启") : (actWin.Title + ": 已关闭");
-                        }
-                    }
                     if (nuphyBacklightMenu != null)
                     {
                         nuphyBacklightMenu.Visible = (actBright != null);
@@ -1100,7 +1070,6 @@ namespace RazerBatteryTray
                 {
                     // Primary is Mouse (Razer, Rapoo, etc.): Show DPI/Rate, hide NuPhy controls
                     if (nuphySleepMenuItem != null) nuphySleepMenuItem.Visible = false;
-                    if (nuphyWinLockMenuItem != null) nuphyWinLockMenuItem.Visible = false;
                     if (nuphyBacklightMenu != null) nuphyBacklightMenu.Visible = false;
                     if (nuphySidelightMenuItem != null) nuphySidelightMenuItem.Visible = false;
                     if (nuphyTraySep != null) nuphyTraySep.Visible = false;
@@ -1216,7 +1185,6 @@ namespace RazerBatteryTray
                     if (rateMenu != null) rateMenu.Visible = false;
                     if (lightingMenu != null) lightingMenu.Visible = false;
                     if (nuphySleepMenuItem != null) nuphySleepMenuItem.Visible = false;
-                    if (nuphyWinLockMenuItem != null) nuphyWinLockMenuItem.Visible = false;
                     if (nuphyBacklightMenu != null) nuphyBacklightMenu.Visible = false;
                     if (nuphySidelightMenuItem != null) nuphySidelightMenuItem.Visible = false;
                     if (nuphyTraySep != null) nuphyTraySep.Visible = false;
@@ -1229,7 +1197,6 @@ namespace RazerBatteryTray
                 if (rateMenu != null) rateMenu.Visible = false;
                 if (lightingMenu != null) lightingMenu.Visible = false;
                 if (nuphySleepMenuItem != null) nuphySleepMenuItem.Visible = false;
-                if (nuphyWinLockMenuItem != null) nuphyWinLockMenuItem.Visible = false;
                 if (nuphyBacklightMenu != null) nuphyBacklightMenu.Visible = false;
                 if (nuphySidelightMenuItem != null) nuphySidelightMenuItem.Visible = false;
                 if (nuphyTraySep != null) nuphyTraySep.Visible = false;

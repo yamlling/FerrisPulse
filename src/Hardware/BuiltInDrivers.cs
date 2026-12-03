@@ -1340,29 +1340,6 @@ namespace RazerBatteryTray
                 ShowInTrayMenu = true
 
             });
-
-            dev.Capabilities.CustomActions.Add(new CustomDeviceAction
-
-            {
-
-                ActionId = "win_lock",
-
-                Title = "Win键锁定",
-
-                ActionType = CustomActionType.Toggle,
-
-                ActiveText = "🔒 Win键锁定: 开启",
-
-                InactiveText = "🔓 Win键锁定: 关闭",
-
-                BoolValue = s.WinLock,
-
-                IntValue = s.WinLock ? 1 : 0,
-
-                ShowInTrayMenu = true
-
-            });
-
             bool backOn = s.BacklightEnabled && s.BacklightBrightness > 0;
 
             dev.Capabilities.CustomActions.Add(new CustomDeviceAction
@@ -1479,13 +1456,6 @@ namespace RazerBatteryTray
 
             }
 
-            else if (string.Equals(actionId, "win_lock", StringComparison.OrdinalIgnoreCase))
-
-            {
-
-                ok = NuphyDeviceHelper.SetWinLock(value != 0);
-
-            }
 
             else if (string.Equals(actionId, "backlight_toggle", StringComparison.OrdinalIgnoreCase))
 
