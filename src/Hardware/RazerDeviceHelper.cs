@@ -4,6 +4,7 @@
 // 核心职责:
 //   雷蛇 (Razer) 私有 HID 协议通信实现：
 //   1. 扫描与识别雷蛇 2.4G 接收器与有线/无线鼠标 (VID 0x1532)，按设备全接口聚合择优（真应答压过坏端点占位，纯有线无电池鼠标零休眠/零伪电量；ProductString 仅在 >=90B 接口读取，避免 8K 实时端点 EP0 阻塞）
+//   · 3.0 边界：耳机/音频类 PID 与名称不再有独立分类，统一归入 Generic（本产品只支持键鼠，音频卡片已剔除）
 //   2. 构造与发送 90 字节私有报文读取硬件电池百分比与充电状态（带 BUSY 0x01 渐进退避重试，0x00 未就绪最多重试 1 次防死锁）
 //   3. 实时查询与固化写入板载 DPI 档位与 125~8000Hz 回报率（已识别现代 8K 型号锁定 0xC0/0x40，经典 1K 型号锁定 0x85/0x05，禁止跨协议误发）
 // 依赖关系: NativeMethods.cs, MouseBatteryInfo.cs, RazerDeviceHardwareState.cs, HardwareDiagnosticService.cs
@@ -135,7 +136,8 @@ namespace RazerBatteryTray
                 name.Contains("soundbar") ||
                 name.Contains("audio"))
             {
-                return DeviceCategory.Headset;
+                // 3.0 边界：耳机/音频不在支持范围，归入 Generic，不参与键鼠电量/DPI 链路
+                return DeviceCategory.Generic;
             }
 
             // 2. Razer Macro PID Range Allocation Architecture
@@ -145,10 +147,10 @@ namespace RazerBatteryTray
                 return DeviceCategory.Keyboard;
             }
 
-            // Headsets & Audio: 0x0500 .. 0x05FF
+            // Headsets & Audio: 0x0500 .. 0x05FF（3.0 边界：音频外设归入 Generic，不建键鼠链路）
             if (pid >= 0x0500 && pid <= 0x05FF)
             {
-                return DeviceCategory.Headset;
+                return DeviceCategory.Generic;
             }
 
             // Mice: 0x0001 .. 0x00FE & 0xB000 .. 0xB0FF
@@ -200,7 +202,7 @@ namespace RazerBatteryTray
                                       (IsWiredOnlyRazerMousePid(curPid) ||
                                        (stState != null && stState.BatteryNotSupported && stState.BatteryPercent <= 0));
             bool isNonBatteryDevice = (devCategory == DeviceCategory.Keyboard ||
-                                       devCategory == DeviceCategory.Headset ||
+                                       devCategory == DeviceCategory.Generic ||
                                        isWiredNoBattMouse);
             int linkDownStreak = (stState != null) ? stState.ConsecutiveLinkDown : 0;
             // 只对 2.4G 接收器通道判定链路丢失：有线通道不存在关机，0x04 多为命令不支持
@@ -213,7 +215,7 @@ namespace RazerBatteryTray
 
             if (isNonBatteryDevice)
             {
-                // 无电池外设（有线鼠标/键盘/耳机）：严格隔离电量，绝不继承静态 50% 电量，始终保持有线在线不休眠
+                // 无电池外设（有线鼠标/键盘/音频外设）：严格隔离电量，绝不继承静态 50% 电量，始终保持有线在线不休眠
                 cachedPct = -1;
                 cachedExact = 0.0;
                 isSleeping = false;
