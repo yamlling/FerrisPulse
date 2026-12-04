@@ -3106,7 +3106,6 @@ namespace RazerBatteryTray
                 }
                 else
                 {
-                    AdjustPerformanceCardHeight((int)(228 * dpiScale));
                     if (lblPerfTitle != null) lblPerfTitle.Text = "机械键盘硬件状态与控制台";
 
                     if (tileRapooDpi != null)
@@ -3117,21 +3116,26 @@ namespace RazerBatteryTray
                         tileRapooDpi.AccentColor = brandAccent;
                         tileRapooDpi.Badge = (info.Transport != null && info.Transport.Contains("蓝牙")) ? "BLE" : ((info.Transport != null && info.Transport.Contains("有线")) ? "USB" : "2.4G");
 
+                        // 与鼠标卡片同构：数值区是否显示电量取决于在线态，休眠/离线时让位给状态词，避免把缓存电量当实时读数
+                        bool kbOnline = info.IsConnected && !info.IsSleeping;
+                        string kbStateText = info.IsConnected
+                            ? (info.IsSleeping ? "休眠待机" : "在线就绪")
+                            : (info.IsDonglePresent ? "闲置待机" : "离线");
                         if (info.BatteryPercent >= 0)
                         {
                             tileRapooDpi.Title = "无线机械键盘";
-                            tileRapooDpi.ValueText = info.BatteryPercent.ToString();
-                            tileRapooDpi.UnitText = "%";
+                            tileRapooDpi.ValueText = kbOnline ? "在线" : (info.IsSleeping ? "待机" : "离线");
+                            tileRapooDpi.UnitText = "";
                             bool isKbWired = info.Transport != null && (info.Transport.IndexOf("有线", StringComparison.OrdinalIgnoreCase) >= 0 || info.Transport.IndexOf("USB", StringComparison.OrdinalIgnoreCase) >= 0);
                             string chgStatus = info.IsSleeping ? "休眠缓存" : (isKbWired ? "USB 持续供电" : (info.IsCharging ? "正在充电" : "电池供电"));
-                            tileRapooDpi.Footnote = string.Format("通道: {0} | 供电: {1}", info.Transport ?? "无线", chgStatus);
+                            tileRapooDpi.Footnote = string.Format("通道: {0} | 状态: {1} | 供电: {2}", info.Transport ?? "无线", kbStateText, chgStatus);
                         }
                         else
                         {
                             tileRapooDpi.Title = "机械键盘 · 免驱即插即用";
                             tileRapooDpi.ValueText = info.IsConnected ? "在线" : "离线";
                             tileRapooDpi.UnitText = "";
-                            tileRapooDpi.Footnote = string.Format("通道: {0} | 供电: USB 持续供电", info.Transport ?? "USB 直连");
+                            tileRapooDpi.Footnote = string.Format("通道: {0} | 状态: {1} | 供电: USB 持续供电", info.Transport ?? "USB 直连", kbStateText);
                         }
                         tileRapooDpi.Invalidate();
                     }
@@ -3145,14 +3149,18 @@ namespace RazerBatteryTray
                     if (btnKeyTestSpeed != null)
                     {
                         btnKeyTestSpeed.Visible = true;
-                        btnKeyTestSpeed.SetBounds((int)(16 * dpiScale) + btnW + (int)(8 * dpiScale), row1Y, btnW, btnH);
+                        btnKeyTestSpeed.SetBounds((int)(16 * dpiScale), row1Y, btnW, btnH);
                     }
                     if (btnKeyboardSettings != null)
                     {
                         btnKeyboardSettings.Visible = true;
-                        btnKeyboardSettings.SetBounds((int)(16 * dpiScale), row2Y, secW, btnH);
+                        btnKeyboardSettings.SetBounds((int)(16 * dpiScale) + btnW + (int)(8 * dpiScale), row1Y, btnW, btnH);
                     }
+                    if (btnAtkLighting != null) btnAtkLighting.Visible = false;
                     ConfigureAtkLightingControl(info, secW, btnW, row2Y, btnH);
+                    // 无灯光控制的键盘只用一排按钮，卡片高度同步收紧，避免底部留白
+                    bool hasAtkRow = (btnAtkLighting != null && btnAtkLighting.Visible);
+                    AdjustPerformanceCardHeight((int)((hasAtkRow ? 228 : 196) * dpiScale));
                 }
 
                 if (dpiMenu != null) dpiMenu.Visible = false;

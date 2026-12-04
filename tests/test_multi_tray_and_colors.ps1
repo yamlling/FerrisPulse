@@ -82,7 +82,7 @@ Invoke-TestCase "Task2.TraySlotPlannerArbitrationAndFallback" {
 
     $m1 = New-Dev "Razer:1532:00BE" "DeathAdder V4" "Razer" "Mouse" 80 $true $false $true $false
     $k1 = New-Dev "NuPhy:19F5:3245" "NuPhy Air75" "NuPhy" "Keyboard" 65 $true $true $true $false   # Sleeping but dongle present -> retains slot with disconnected '--' visual!
-    $h1 = New-Dev "Sony:054C:0DF2" "INZONE H5" "Sony" "Headset" 18 $true $false $true $false     # Low battery <=30% -> promoted!
+    $h1 = New-Dev "Sony:054C:0DF2" "INZONE H5" "Sony" "Generic" 18 $true $false $true $false     # Low battery <=30% -> promoted!
     $m2 = New-Dev "Logitech:046D:C54D:1" "GPW 5" "Logitech" "Mouse" 15 $true $false $true $true  # Charging -> NOT promoted as low battery alarm
     $hid = New-Dev "Hidden:1234:5678" "Hidden" "Generic" "Mouse" 10 $true $false $true $false    # Hidden -> excluded!
     $off = New-Dev "Offline:9999:0001" "Removed" "Generic" "Mouse" 50 $false $false $false $false # Removed (not connected & no dongle) -> excluded!
