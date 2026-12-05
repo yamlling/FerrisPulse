@@ -18,6 +18,8 @@
 - 扫描段 54 → 37（冷）/ 28（热）；`hidEnums` 保持 1。
 - 新增 `ScanContext` / `IHardwareProbe` 契约，后续品牌探针迁移点。
 - 新增 4 个守护用例：范围、离线构建、负结果节流、adapters 目录。
+- 扫描遥测日志 `scan_trace.log` 改为**默认关闭**：不再往 exe 目录写任何日志文件；排障时在「关于」页勾选「写入扫描遥测日志」即开启，取消勾选立即停止，选择持久化到 `HKCU\Software\FerrisPulse\ScanTraceEnabled`。
+- 新增守护用例 `tests/test_scan_trace_toggle.ps1`（默认关闭 / 持久化 / 关闭态不落盘 / 开启态计时 / 关于页入口 / 源码契约）。
 
 ### 规模
 - 源码：170 文件 / 95,233 行 → 136 文件 / 76,203 行；exe 1,633,792 B → 1,211,392 B。

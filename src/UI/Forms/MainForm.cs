@@ -2228,6 +2228,8 @@ var gameRateVal = key.GetValue("GameTargetPollingRate");
             lowBatteryUiColorEnabled = ConfigManager.GetLowBatteryUiColorEnabled();
             lowBatteryTrayColorEnabled = ConfigManager.GetLowBatteryTrayColorEnabled();
 
+            ScanTelemetry.Enabled = ConfigManager.GetScanTraceEnabled();
+
             CleanupLegacyAutoStart();
 
             bool autoStart = IsAutoStartEnabled();

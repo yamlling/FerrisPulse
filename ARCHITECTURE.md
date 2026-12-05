@@ -59,7 +59,7 @@ public interface IHardwareDriver
 ## 3. 扫描链路
 
 1. `MainForm.RefreshBatteryStatus` → `DeviceManager.QueryAllDevices()`（在途闸门 + 补跑标记）。
-2. `QueryAllDevicesCore` 内按品牌顺序调用 helper；每个段由 `ScanTelemetry` 计时，汇总写入 `scan_trace.log`。
+2. `QueryAllDevicesCore` 内按品牌顺序调用 helper；每个段由 `ScanTelemetry` 计时。遥测**默认关闭**（不创建任何日志文件），只有用户在「关于」页勾选后才把汇总行写入 exe 所在目录的 `scan_trace.log`。
 3. `ProbeThrottle` 对空结果做 30s 短路：命中窗口的探针直接返回空列表，不再跑超时阶梯。
 4. `WM_DEVICECHANGE` → `HidTransport.NotifyTopologyChanged()` + `DeviceManager.ResetProbeThrottle()`。
 5. 结果合并去重（`GetDeviceIdVariants` / `PhysicalUnitId`）→ 隐藏过滤 → 优先级排序 → UI/托盘。

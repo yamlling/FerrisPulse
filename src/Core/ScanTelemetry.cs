@@ -8,6 +8,8 @@
 //   exe 所在目录的 scan_trace.log（滚动保留最近 MaxTraceLines 行）。
 //   本模块只用于测量，任何异常必须被吞掉，绝不允许影响扫描主流程；
 //   日志落盘目录取程序集所在目录（铁律：禁用 Path.GetTempPath）。
+//   [默认关闭] Enabled 默认 false，此时 Begin() 返回 inactive 计时器，所有分段计时短路，
+//   连文件都不创建；开关入口在「关于」页，持久化键为 ConfigManager.ScanTraceEnabled。
 // 依赖关系: HidTransport.cs（仅读取进程内枚举计数器），无任何品牌 Helper 依赖
 //
 // ⚠️ AI 维护准则 (AI MAINTENANCE DIRECTIVE - DO NOT REMOVE) ⚠️:
@@ -128,7 +130,8 @@ namespace RazerBatteryTray
 
         private static readonly object fileSyncRoot = new object();
         private static int scanSequence;
-        private static volatile bool enabled = true;
+        // 默认关闭：正常使用不产生任何日志文件；排障时在「关于」页手动开启（持久化到 ConfigManager.ScanTraceEnabled）。
+        private static volatile bool enabled = false;
 
         public static bool Enabled
         {

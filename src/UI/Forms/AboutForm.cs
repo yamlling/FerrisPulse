@@ -3,7 +3,7 @@
 // 所属区域: UI/Forms (二级窗体层)
 // 核心职责:
 //   3.0 离线版「关于」页：产品名、版本号、编译日期、能力边界说明、本地更新日志只读滚动区，
-//   以及「清除缓存」「恢复出厂」两个维护入口。无作者署名、无收款入口、无在线更新、
+//   以及「清除缓存」「恢复出厂」两个维护入口、扫描遥测日志写盘开关（默认关闭）。无作者署名、无收款入口、无在线更新、
 //   无彩蛋剧场与任何全屏动效（旧版 2796 行动效系统全部移除）。
 // 依赖关系: DpiAwareForm, RoundedCard, ModernButton, ModernDarkScrollPanel,
 //           ReleaseNotesService, CacheResetManager, ResetConfirmDialog, AppResetManager
@@ -41,6 +41,7 @@ namespace RazerBatteryTray
         private ModernButton btnClearCache;
         private ModernButton btnReset;
         private ModernButton btnClose;
+        private CheckBox chkScanTrace;
 
         private float childDialogScale = 0f;
 
@@ -139,6 +140,18 @@ namespace RazerBatteryTray
             btnClose = CreateButton("关闭", Color.FromArgb(34, 38, 48), Color.FromArgb(56, 62, 78), Color.FromArgb(195, 202, 218));
             btnClose.Click += delegate { this.DialogResult = DialogResult.OK; this.Close(); };
 
+            chkScanTrace = new CheckBox();
+            chkScanTrace.Text = "写入扫描遥测日志 scan_trace.log（排障用，默认关闭）";
+            chkScanTrace.Font = new Font("Microsoft YaHei UI", 8.8F, FontStyle.Regular);
+            chkScanTrace.ForeColor = Color.FromArgb(200, 210, 226);
+            chkScanTrace.BackColor = Color.Transparent;
+            chkScanTrace.FlatStyle = FlatStyle.Flat;
+            chkScanTrace.UseMnemonic = false;
+            chkScanTrace.AutoSize = false;
+            // 先落初始态再挂事件，避免构造期触发一次多余的写盘
+            chkScanTrace.Checked = ScanTelemetry.Enabled;
+            chkScanTrace.CheckedChanged += delegate { ApplyScanTraceToggle(); };
+
             lblFooter = CreateLabel("离线单文件工具 · 升级请手动替换 exe", 8.2F, FontStyle.Regular, Color.FromArgb(120, 128, 145));
 
             this.Controls.Add(lblProduct);
@@ -149,6 +162,7 @@ namespace RazerBatteryTray
             this.Controls.Add(btnClearCache);
             this.Controls.Add(btnReset);
             this.Controls.Add(btnClose);
+            this.Controls.Add(chkScanTrace);
             this.Controls.Add(lblFooter);
 
             ApplyAboutLayout();
@@ -249,7 +263,7 @@ namespace RazerBatteryTray
             }
 
             y += cardH + S(16);
-            int changelogH = S(268);
+            int changelogH = S(220);
             cardChangelog.SetBounds(pad, y, contentW, changelogH);
             lblChangelogTitle.SetBounds(S(18), S(12), contentW - S(36), S(22));
             scrollChangelog.SetBounds(S(12), S(40), contentW - S(24), changelogH - S(52));
@@ -259,14 +273,17 @@ namespace RazerBatteryTray
             }
             catch { }
 
-            y += changelogH + S(16);
+            y += changelogH + S(12);
+            chkScanTrace.SetBounds(pad + S(2), y, contentW, S(24));
+            y += S(24) + S(8);
+
             int btnH = S(38);
             int btnW = S(168);
             btnClearCache.SetBounds(pad, y, btnW, btnH);
             btnReset.SetBounds(pad + btnW + S(16), y, btnW, btnH);
             btnClose.SetBounds(pad + contentW - S(150), y, S(150), btnH);
 
-            y += btnH + S(12);
+            y += btnH + S(8);
             lblFooter.SetBounds(pad + S(2), y, contentW, S(20));
         }
 
@@ -278,6 +295,18 @@ namespace RazerBatteryTray
                 this.ClientSize = new Size(S(BaseWidth), S(BaseHeight));
                 ApplyAboutLayout();
             }
+        }
+
+        /// <summary>
+        /// 扫描遥测日志开关：先改运行时静态开关（下一次扫描立即生效），再落注册表。
+        /// </summary>
+        private void ApplyScanTraceToggle()
+        {
+            bool on = chkScanTrace != null && chkScanTrace.Checked;
+            try { ScanTelemetry.Enabled = on; }
+            catch { }
+            try { ConfigManager.SetScanTraceEnabled(on); }
+            catch { }
         }
 
         private float ResolveChildDialogScale()

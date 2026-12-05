@@ -11,7 +11,7 @@
 | `src/Core/CacheResetManager.cs` | 清除缓存（备份 → 清注册表/缓存整树） |
 | `src/Core/AppResetManager.cs` | 恢复出厂、干净卸载、进程接管 |
 | `src/Core/NativeMethods.cs` | 全部 Win32 P/Invoke |
-| `src/Core/ScanTelemetry.cs` | 扫描分段遥测，写 `scan_trace.log` |
+| `src/Core/ScanTelemetry.cs` | 扫描分段遥测；默认关闭，关于页开关打开后写 `scan_trace.log` |
 
 ## 硬件框架
 | 文件 | 职责 |

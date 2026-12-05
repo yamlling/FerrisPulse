@@ -889,6 +889,16 @@ B3 必须等 B2（BuiltInDrivers 的文件冲突）
 > 注：用户当时运行的是 `H:\` 下的 3.0 副本（早于 DPI 修复），仓库 exe 未被占用；日志位于 `H:\scan_trace.log`。
 | 热插拔（物理 4 轮，仪器化） | 用户手动拔插接收器，500ms 轮询 PnP 存在性 + 应用 `scan_trace.log` 对照 | **通过**：`devices` 2↔1 正确切换；消失耗时 0.9~1.9s、恢复耗时 1.3~2.1s（仅 1 次恢复 2.1s 略超 2s）；每轮恢复后首扫 1.6~1.8s、随后 16~173ms |
 
+**扫描遥测日志默认关闭（2026-12-05 增补）**
+
+| 项 | 过程 | 结果 |
+| :--- | :--- | :--- |
+| 开关位置 | 「关于」页底部复选框「写入扫描遥测日志 scan_trace.log（排障用，默认关闭）」 | 默认未勾选，取消勾选即时生效 |
+| 默认态 | 清空 `HKCU\Software\FerrisPulse\ScanTraceEnabled` 后启动，完成扫描并等 12s | 日志保持 68 行 / mtime 不变，**不创建也不写入** |
+| 开启态 | 勾选 → 注册表 `ScanTraceEnabled=1` → 重启 | 首扫立即写出一行（`total=1120ms | devices=1 | segs=37`），行数 67→68 |
+| 关闭态 | 置 `0` 重启等 12s | 行数/mtime 保持 68 / `14:49:12.605`，零新增 |
+| 守护 | `tests/test_scan_trace_toggle.ps1`（6 用例） | PASS；全量 34/34 PASS |
+
 > **DPI 写入缺陷与修复**：`RazerMouseDriver.SetDpi` 在 `stage > 0` 时只调 `SetRazerDpiStage`（切档），从未把新 DPI 值写进档位表，UI 显示「已切换」但硬件仍是旧值（实测 1600 写入后读回 2800）。已改为「先把新值写入档位表并整表下发（`UpdateRazerHardwareStages`），无档位表时才回退单值写 + 切档」，协议 helper 未改任何报文字节。修复后 2800→1600→3200→2400→2800 全部读回一致。
 
 ---

@@ -3,6 +3,9 @@
 // 所属区域: Core (核心管理层)
 // 核心职责:
 //   集中管理用户配置与状态在 Windows 注册表 (HKCU\Software\FerrisPulse) 的持久化存取
+//   现存键值：DesktopShortcutInitialized / MultiTrayEnabled / MultiTrayMaxCount /
+//            LowBatteryNotifyEnabled / LowBatteryUiColorEnabled / LowBatteryTrayColorEnabled /
+//            ScanTraceEnabled（扫描遥测日志开关，默认 0=关闭）
 // 依赖关系: 无外部依赖
 //
 // ⚠️ AI 维护准则 (AI MAINTENANCE DIRECTIVE - DO NOT REMOVE) ⚠️:
@@ -28,6 +31,7 @@ namespace RazerBatteryTray
         public const string LowBatteryNotifyEnabledKey = "LowBatteryNotifyEnabled";
         public const string LowBatteryUiColorEnabledKey = "LowBatteryUiColorEnabled";
         public const string LowBatteryTrayColorEnabledKey = "LowBatteryTrayColorEnabled";
+        public const string ScanTraceEnabledKey = "ScanTraceEnabled";
 
         public static int GetInt(string name, int defaultValue)
         {
@@ -173,6 +177,20 @@ namespace RazerBatteryTray
         public static void SetLowBatteryTrayColorEnabled(bool enabled)
         {
             SetBool(LowBatteryTrayColorEnabledKey, enabled);
+        }
+
+        /// <summary>
+        /// 扫描遥测日志（scan_trace.log）写盘开关。默认关闭：正常使用不产生任何日志文件，
+        /// 只有排障时才在「关于」页临时打开。
+        /// </summary>
+        public static bool GetScanTraceEnabled()
+        {
+            return GetBool(ScanTraceEnabledKey, false);
+        }
+
+        public static void SetScanTraceEnabled(bool enabled)
+        {
+            SetBool(ScanTraceEnabledKey, enabled);
         }
     }
 }
