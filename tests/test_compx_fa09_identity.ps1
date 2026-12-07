@@ -339,8 +339,11 @@ Invoke-TestCase "CompXFa09.SharedEndpointWithKzzi" {
     Assert-True ($kzziSrc.Contains("SubtypeKzziK75")) "Kzzi identifies its own subtype constant"
 
     $fa09Src = [System.IO.File]::ReadAllText((Join-Path $root "src\Hardware\CompxFa09KeyboardHelper.cs"), [System.Text.Encoding]::UTF8)
-    Assert-True ($fa09Src.Contains("attempt < 5")) "battery query uses single-write multi-read window"
-    Assert-True (-not $fa09Src.Contains("for (int round = 0; round < 2; round++)")) "battery query never re-writes after a successful send"
+    Assert-True ($fa09Src.Contains("QueryReadAttempts")) "battery query keeps the single-write multi-read window"
+    Assert-True ($fa09Src.Contains("QueryMaxRounds = 2")) "battery query retries the whole write+read round at most twice"
+    Assert-True ($fa09Src.Contains("ReadTimeoutMs = 320") -and $fa09Src.Contains("WriteTimeoutMs = 650")) "protocol timeouts and frame bytes stay frozen"
+    Assert-True ($fa09Src.Contains("StaleBatteryMaxAgeSeconds")) "stale cached battery expires instead of posing as the current reading"
+    Assert-True ($fa09Src.Contains("info.BatteryStale = staleExpired;")) "stale flag set for downstream cache merge"
 }
 
 Invoke-TestCase "CompXFa09.KeyboardActivityBeatsQueryFailure" {

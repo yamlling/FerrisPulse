@@ -4,6 +4,16 @@
 
 ---
 
+## 🔧 [未发布] - 2026-12-07 (CompX 公版键盘电量取证修复：整轮重试 + 陈旧值作废)
+
+- **现象**：CompX 公版 3554:FA09 无线键盘卡片长期显示 72%，实物电量约 30%。
+- **根因**：0x4A 电量查询失手率高（注入运行期 QueryDevice 连续 10 次仅 2 次刷新），旧实现「写一次 + 5 次读」读空即放弃；失败分支无条件沿用缓存（BatteryPercent = hasMemory ? cachedBattery : -1），把 2026-12-04 08:43 的 72% 当当前值显示，缓存年龄无任何约束。
+- **修复**：①整轮重试 QueryMaxRounds = 2（轮间 QueryRetryGapMs = 120 静默，每轮 QueryReadAttempts = 4 × ReadTimeoutMs = 320），报文字节/校验和/超时值均未改动；②陈旧值作废 StaleBatteryMaxAgeSeconds = 600 + MouseBatteryInfo.BatteryStale，失败时缓存超 10 分钟即置 BatteryPercent = -1，DeviceManager 的 cfg.CachedBattery 回填加 !dev.BatteryStale 守卫。
+- **真机复验（本机 3554:FA09，实物 30%）**：改前注入 QueryDevice 12 次仅 2 次刷新；改后 12 次有 11 次读到新值 30%，平均耗时 988ms、最坏 2.8s（仅首轮丢帧时触发第二轮）。原始帧 13 4A 01 00 02 1E 01 ...（[5]=0x1E=30、[6]=0x01 电池供电、校验和通过）。
+- **测试**：test_compx_fa09_identity.ps1 的「单写多读窗口」契约更新为 QueryReadAttempts / QueryMaxRounds = 2 / 超时值冻结校验 / StaleBatteryMaxAgeSeconds 守护。
+
+---
+
 ## 🚀 [v3.0.0] - 2026-12-03 (3.0 彻底重构：只服务鼠标与键盘 · 离线单文件)
 
 ### 功能剔除（整链物理删除）

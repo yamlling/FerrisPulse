@@ -68,6 +68,9 @@ namespace RazerBatteryTray
         public bool IsChargingUnknown { get; set; }
         public DateTime LastUpdated { get; set; }
 
+        /// <summary>电量取自过期缓存（长时间无新读数）：true 时其它层禁止再用历史缓存回填。</summary>
+        public bool BatteryStale { get; set; }
+
         public int Dpi { get; set; }
         public int DpiY { get; set; }
         public int DpiStage { get; set; }

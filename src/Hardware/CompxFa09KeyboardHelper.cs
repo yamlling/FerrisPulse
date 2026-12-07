@@ -40,6 +40,14 @@
 //   的 `[6]` 稳定为 `0x10`（连发三轮一致），拔线后回落 `0x00`/`0x01`。
 //   历史实现因「未实测」把 `[6]` 一律丢弃（IsCharging 恒 false + IsChargingUnknown=true），
 //   导致插线充电时卡片只显示「2.4G 无线 · 充电状态未知」，即用户报的 BUG。
+//
+//   【整轮重试与陈旧电量作废（2026-12-07 实机取证）】
+//   1) 单轮「写一次 + 多读」仍有失手率（注入运行期 QueryDevice 连续 10 次仅 2 次刷新），
+//      现按「写 + 多读」为一轮、最多 QueryMaxRounds=2 轮重发，轮间 120ms 静默规避连发丢帧；
+//      报文字节、校验和、ReadTimeoutMs / WriteTimeoutMs 全部沿用实测值，协议参数未改动。
+//      改后同机 12 次调用 11 次读到新值（30%，与实物一致）。
+//   2) 失败时缓存电量超过 StaleBatteryMaxAgeSeconds=600 秒即作废（-1 + BatteryStale），
+//      杜绝「三天前的 72% 冒充当前电量」；DeviceManager 的 CachedBattery 回填同步跳过 BatteryStale。
 // 依赖关系: HidTransport.cs, MouseBatteryInfo.cs, HardwareDriverBase.cs, Microsoft.Win32
 //
 // ⚠️ AI 维护准则 (AI MAINTENANCE DIRECTIVE - DO NOT REMOVE) ⚠️:
@@ -103,6 +111,15 @@ namespace RazerBatteryTray
         private const string CacheRegistryKey = @"Software\RazerBatteryTray\CompXFa09Cache";
         private const int ReadTimeoutMs = 320;
         private const int WriteTimeoutMs = 650;
+
+        /// <summary>单次查询最多重发轮数（一轮 = 写一帧 0x4A + 多读）。</summary>
+        private const int QueryMaxRounds = 2;
+        /// <summary>重发前的静默间隔（毫秒）：固件对紧密连发的 0x4A 会静默丢帧。</summary>
+        private const int QueryRetryGapMs = 120;
+        /// <summary>每轮应答窗口内的读取次数（× ReadTimeoutMs 构成窗口）。</summary>
+        private const int QueryReadAttempts = 4;
+        /// <summary>缓存电量最长信任时长（秒）：超过即作废，避免陈旧读数冒充当前电量。</summary>
+        private const int StaleBatteryMaxAgeSeconds = 600;
 
         /// <summary>
         /// 同轮重复调用的硬闸门（毫秒）：同一轮扫描里 CompxFa09KeyboardDriver 与
@@ -363,27 +380,35 @@ namespace RazerBatteryTray
             try
             {
                 // 唤醒瞬间固件会静默丢弃首帧命令（实测：键盘刚唤醒时第一次写完全无应答，
-                // 第二次写才有回包），因此按「写一次 + 读两次」为一轮，最多重发两轮。
+                // 第二次写才有回包），因此按「写一次 + 多读」为一轮，写失败在本轮内补发一次。
                 // 禁预排：DrainReports 会把本轮应答帧当作陈旧帧吃掉。
                 byte[] query = BuildBatteryQueryFrame();
-                if (!HidTransport.WriteReport(handle, query, query.Length, WriteTimeoutMs))
+                // 整轮重试（真机复验见 CHANGELOG）：该公版固件对 0x4A 有稳定丢帧率，旧实现读空即
+                // 放弃，一次丢帧就让界面钉在旧电量上。这里只增加重发轮次，报文字节、校验与
+                // ReadTimeoutMs / WriteTimeoutMs 全部沿用实测值，协议参数未改动。
+                for (int round = 0; round < QueryMaxRounds; round++)
                 {
-                    // 首帧写失败（唤醒瞬间常见）补发一次；写成功后绝不再重复下发——
-                    // 重复写会打断尚未到达的应答（实机：二次写后连续 1300ms 全空）。
-                    if (!HidTransport.WriteReport(handle, query, query.Length, WriteTimeoutMs)) return false;
-                }
+                    if (round > 0) System.Threading.Thread.Sleep(QueryRetryGapMs);
 
-                // 单写多读：该固件应答延迟可达数百毫秒，5 × 320ms 的读窗口比反复重写更稳。
-                for (int attempt = 0; attempt < 5; attempt++)
-                {
-                    byte[] response;
-                    if (!HidTransport.ReadReport(handle, ReportLength, ReadTimeoutMs, out response)) continue;
-                    int battery;
-                    bool charging;
-                    if (!TryParseBatteryResponse(response, response.Length, out battery, out charging)) continue;
-                    batteryPercent = battery;
-                    isCharging = charging;
-                    return true;
+                    if (!HidTransport.WriteReport(handle, query, query.Length, WriteTimeoutMs))
+                    {
+                        // 首帧写失败（唤醒瞬间常见）补发一次；写成功后绝不再重复下发——重复写会
+                        // 打断尚未到达的应答（实机：二次写后连续 1300ms 全空）。
+                        if (!HidTransport.WriteReport(handle, query, query.Length, WriteTimeoutMs)) continue;
+                    }
+
+                    // 单写多读：该固件应答延迟可达数百毫秒，分段读窗口比反复重写更稳。
+                    for (int attempt = 0; attempt < QueryReadAttempts; attempt++)
+                    {
+                        byte[] response;
+                        if (!HidTransport.ReadReport(handle, ReportLength, ReadTimeoutMs, out response)) continue;
+                        int battery;
+                        bool charging;
+                        if (!TryParseBatteryResponse(response, response.Length, out battery, out charging)) continue;
+                        batteryPercent = battery;
+                        isCharging = charging;
+                        return true;
+                    }
                 }
             }
             catch
@@ -511,6 +536,7 @@ namespace RazerBatteryTray
                     // 实测：插 USB 线充电时 [6]=0x10，拔线回落 0x00/0x01。
                     info.IsCharging = charging;
                     info.IsChargingUnknown = false;
+                    info.BatteryStale = false;
                     info.BatteryPercent = battery;
                     info.ExactBatteryPercent = battery;
                     info.LastUpdated = DateTime.Now;
@@ -539,8 +565,13 @@ namespace RazerBatteryTray
                     // 单次丢帧不翻充电态：沿用缓存结论，避免充电动画闪烁。
                     info.IsCharging = hasMemory && cachedCharging;
                     info.IsChargingUnknown = !hasMemory;
-                    info.BatteryPercent = hasMemory ? cachedBattery : -1;
-                    info.ExactBatteryPercent = hasMemory ? cachedBattery : 0;
+                    // 陈旧值失效：缓存电量超过 StaleBatteryMaxAgeSeconds 仍未刷新即作废，绝不
+                    // 让数天前的读数继续冒充当前电量；DeviceManager 的缓存回填同样跳过 BatteryStale。
+                    bool staleExpired = hasMemory &&
+                                        (DateTime.Now - cachedLastUpdated).TotalSeconds > StaleBatteryMaxAgeSeconds;
+                    info.BatteryPercent = (hasMemory && !staleExpired) ? cachedBattery : -1;
+                    info.ExactBatteryPercent = (hasMemory && !staleExpired) ? cachedBattery : 0;
+                    info.BatteryStale = staleExpired;
                     info.LastUpdated = hasMemory ? cachedLastUpdated : DateTime.Now;
                     if (!connected)
                     {

@@ -769,7 +769,7 @@ namespace RazerBatteryTray
                 if (!string.IsNullOrEmpty(cfg.CustomName)) dev.CustomName = cfg.CustomName;
                 if (!string.IsNullOrEmpty(cfg.OriginalName) && string.IsNullOrEmpty(dev.DeviceName)) dev.DeviceName = cfg.OriginalName;
                 if (cfg.Category != DeviceCategory.Generic) dev.Category = cfg.Category;
-                if (dev.BatteryPercent < 0 && cfg.CachedBattery > 0) dev.BatteryPercent = cfg.CachedBattery;
+                if (dev.BatteryPercent < 0 && cfg.CachedBattery > 0 && !dev.BatteryStale) dev.BatteryPercent = cfg.CachedBattery;
             }
 
             // If Razer device, resolve official name, category, model rates, and hardware cache state
