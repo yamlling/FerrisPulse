@@ -2054,6 +2054,36 @@ namespace RazerBatteryTray
             }
             catch { }
 
+            // 2.955 CompX 公版 0xFA09 键盘族：卡片必须由专属助手直出。
+            // 共享 PID 时 MCHOSE 段会跳过 0xFA09 子探测以省 ~1.9s 超时，若此处不补，该键盘
+            // 只剩 CustomDevices 兜底一条路，界面会长期显示 cfg.CachedBattery（实测 27% vs 真值 47%）。
+            try
+            {
+                MouseBatteryInfo compxKb = RunThrottledSingle(scanTimer, "CompxFa09", CompxFa09KeyboardHelper.QueryDevice);
+                if (compxKb != null && (compxKb.IsConnected || compxKb.IsDonglePresent))
+                {
+                    bool compxExists = false;
+                    for (int ci = 0; ci < list.Count; ci++)
+                    {
+                        MouseBatteryInfo cur = list[ci];
+                        if (cur == null) continue;
+                        if (string.Equals(cur.DeviceId, compxKb.DeviceId, StringComparison.OrdinalIgnoreCase) ||
+                            (!string.IsNullOrEmpty(cur.HardwareFingerprint) && !string.IsNullOrEmpty(compxKb.HardwareFingerprint) &&
+                             string.Equals(cur.HardwareFingerprint, compxKb.HardwareFingerprint, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            compxExists = true;
+                            break;
+                        }
+                    }
+                    if (!compxExists)
+                    {
+                        HardwareDriverRegistry.EnsureCapabilitiesInitialized(compxKb);
+                        list.Add(compxKb);
+                    }
+                }
+            }
+            catch { }
+
             // 2.96 Query MCHOSE (G87 V2 tri-mode mechanical keyboard + CompX 公版 0xFA09 键盘族)
             try
             {
@@ -3073,6 +3103,27 @@ namespace RazerBatteryTray
                         }
                         devInfo.LastUpdated = cfg.LastSeen;
                     }
+
+                    // 原生驱动已产出同 ID 卡片时，自定义记录只能贡献昵称/外观，绝不另建一张用
+                    // cfg.CachedBattery 冒充实时电量的副本（CompX 3554:FA09 曾因此长期显示 27%，
+                    // 且每轮把 LastSeen 刷成 now，用户点「刷新」也毫无变化）。
+                    // 该家族同样禁止在原生探针缺席时用自定义记录补卡：电量真值只由 CompX 0xFA09 助手给出。
+                    bool nativeCardExists = false;
+                    for (int cardIdx = 0; cardIdx < list.Count; cardIdx++)
+                    {
+                        MouseBatteryInfo cardCheck = list[cardIdx];
+                        if (cardCheck == null) continue;
+                        if (string.Equals(cardCheck.DeviceId, devInfo.DeviceId, StringComparison.OrdinalIgnoreCase) ||
+                            (!string.IsNullOrEmpty(cardCheck.HardwareFingerprint) && !string.IsNullOrEmpty(devInfo.HardwareFingerprint) &&
+                             string.Equals(cardCheck.HardwareFingerprint, devInfo.HardwareFingerprint, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            nativeCardExists = true;
+                            break;
+                        }
+                    }
+                    bool compxFa09Family = (devInfo.DeviceId != null && devInfo.DeviceId.IndexOf("3554:FA09", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                                          (devInfo.HardwareFingerprint != null && devInfo.HardwareFingerprint.IndexOf("3554:FA09", StringComparison.OrdinalIgnoreCase) >= 0);
+                    if (nativeCardExists || compxFa09Family) continue;
 
                     list.Add(devInfo);
                 }

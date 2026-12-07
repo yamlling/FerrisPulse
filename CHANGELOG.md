@@ -4,6 +4,16 @@
 
 ---
 
+## 🔧 [未发布] - 2026-12-07 (CompX 键盘长期显示 27%%：自定义兜底卡顶替原生读数)
+
+- **现象**：键盘实物约 40%%，软件长期显示 27%%，点「立即刷新」毫无变化；CompXFa09Cache 的 LastUpdated 停在 11:18:49。
+- **根因**：共享 PID 下 MCHOSE 段按「端点在场」判 compxFa09Claimed=true 而跳过 0xFA09 子探测，但 CompxFa09KeyboardDriver 没有任何调用者 → 原生卡片长期不出；卡片改由 CustomDevices\CompX:3554:FA09 补建，电量取 cfg.CachedBattery(27)，且每轮把 LastSeen / LastUpdated 刷成 now → 界面永远「在线 + 27%%」。
+- **实测真值**：原始帧 13 4A 01 00 02 2F 01 ... 91（[5]=0x2F=47%%，[6]=0x01 电池供电，校验和通过），helper.QueryDevice 连续 10 次均 47%%。
+- **修复**：①DeviceManager 新增 2.955「CompX 公版 0xFA09 键盘族」专属探针段（RunThrottledSingle "CompxFa09"），卡片由专属助手直出，与 MCHOSE 省超时逻辑解耦；②custom 补建段遇到「已有同 ID/指纹的原生卡片」或「3554:FA09 家族」一律跳过，绝不再用 cfg.CachedBattery 冒充实时电量。
+- **复验**：QueryAllDevices 返回 CompX:3554:FA09 batt=47（改前 27），连续两轮稳定。
+
+---
+
 ## 🔧 [未发布] - 2026-12-07 (CompX 公版键盘电量取证修复：整轮重试 + 陈旧值作废)
 
 - **现象**：CompX 公版 3554:FA09 无线键盘卡片长期显示 72%，实物电量约 30%。
